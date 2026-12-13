@@ -1114,11 +1114,11 @@ ADVANCED — optional power-user workflows
 
   In-kit AI (OPT-IN — these SEND your context off your machine to your AI provider):
   bun run seed ask "<task>" --run      Answer now using your context (add --dry-run to preview the exact bytes first)
-  bun run seed chat                    Live conversational AI inside the kit (multi-turn; print-only, never acts for you)
+  bun run seed chat [--dry-run]        Live conversational AI inside the kit (multi-turn; print-only, never acts for you; --dry-run previews the payload)
   bun run seed ask --revoke-consent    Turn in-kit AI sending back off (revoke the one-time opt-in)
 
   bun run seed collab [...]            Shared projects / learning groups
-  bun run seed digest [...]            Your seed summary (--save / --json / --text)
+  bun run seed digest [...]            Your seed summary (--save local only / --json / --text / --deliver sends to configured targets)
   bun run seed digest --notify         Print the digest + a best-effort desktop ping
   bun run seed digest --schedule [HH:MM] [--install]   Plan (or install) a daily digest job
   bun run seed digest --unschedule     Remove the scheduled daily digest job

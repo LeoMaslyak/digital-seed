@@ -29,6 +29,7 @@ export interface RunChatFlags {
   sendAnyway?: boolean;
   only?: string[];
   exclude?: string[];
+  dryRun?: boolean;
 }
 
 export interface RunChatDeps {
@@ -66,6 +67,15 @@ export async function runChat(flags: RunChatFlags, deps: RunChatDeps = {}): Prom
   if (hits.length && !flags.sendAnyway) {
     err(renderFirstRunDisclosure(buildEgressPreview("", bundle, provider, hits)) + "\n");
     return 1;
+  }
+
+  // Dry-run — print the first-turn payload + banner, send nothing, no TTY/provider/consent needed.
+  if (flags.dryRun) {
+    out(buildTurnPrompt([], "<your message>", routeSpecialist("<your message>"), bundle, nonce()) + "\n");
+    err(renderEgressBanner(buildEgressPreview("", bundle, provider, [])) + "\n");
+    err("Later turns also resend the conversation so far.\n");
+    err("(dry run — nothing was sent)\n");
+    return 0;
   }
 
   if (!isTTY) {
@@ -140,7 +150,7 @@ function main(): void {
   };
   const lines: AsyncIterable<string> = { [Symbol.asyncIterator]: () => iterator };
   void runChat(
-    { root, sendAnyway: argv.includes("--send-anyway"), only: listFlag("--only"), exclude: listFlag("--exclude") },
+    { root, sendAnyway: argv.includes("--send-anyway"), dryRun: argv.includes("--dry-run"), only: listFlag("--only"), exclude: listFlag("--exclude") },
     { readLine, lines },
   ).then((code) => {
     rl.close();

@@ -90,6 +90,7 @@ Digital Seed's own commands stay local with a small number of explicit exception
 - `bun run seed web fetch <url>` / `bun run seed web search "query"` (advanced commands, not part of the 15-minute path) call `r.jina.ai` to render web pages. With `--summarize`, the fetched page text is also put into your AI provider's prompt.
 - `bun run seed index` / `bun run embed` build the local retrieval index using **local embeddings (Ollama) by default** — nothing leaves your machine. Setting `RAG_EMBED_CLOUD=1` is an explicit opt-in that uploads the text of indexed files to OpenAI's embeddings API.
 - `bun run seed drive ...` (maintainer-only) talks to Google Drive via the `gog` wrapper.
+- `bun run seed digest --deliver` posts the digest to Telegram/email webhooks you configured (`--save` and the scheduled job stay local), and `seed deck` / `seed excel` with `--fill` send a topic prompt to an AI provider; see the table in [What Leaves Your Machine?](docs/what-leaves-your-machine.md).
 - Anything you paste into your AI agent goes to that provider; that is independent of Digital Seed.
 
 ## Best practices

@@ -113,6 +113,18 @@ All notable changes to Digital Seed will be documented in this file.
   the `catalog-check` CI workflow runs `--npm --repos`. Closes the catalog's #1
   safety promise — "every entry points at a real repo".
 
+- **`seed digest --save` and the scheduled digest no longer send to Telegram, email or webhook targets.**
+  `--save` previously ran every enabled delivery target in `config/digest.yaml`, so the installed daily
+  job could post the digest off the machine. Behaviour change: `--save` now writes the local file only
+  (and prints a reminder when targets are configured); run `seed digest --deliver` to send. An already
+  installed schedule keeps running but stays local from now on.
+- **`seed chat --dry-run` added.** Prints an example first-turn payload (with a placeholder question) and the
+  egress banner and sends nothing; works without a terminal, provider or consent, as `seed ask --run --dry-run` does.
+- **Egress table completed** in `docs/what-leaves-your-machine.md`: digest delivery, deck/excel generation
+  and their `--web` lookup, Drive uploads, `seed learn`, the AI provider cascade, `seed web research`
+  and `web bulk --summarize` (both send fetched text to an AI provider), `seed drive upload`,
+  `seed collab sync`, and the correct description of the `ask --run` / `chat` banner and receipt.
+
 ## [0.6.1-alpha] - 2026-06-24
 
 ### Added
