@@ -5,9 +5,11 @@ set -euo pipefail
 # Digital Seed — Interactive Setup Wizard
 # ─────────────────────────────────────────────
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 CONFIG_DIR="$SCRIPT_DIR/config"
 ENV_FILE="$SCRIPT_DIR/.env"
+
+SETUP_BACKUPS=()
 
 # Colors
 RED='\033[0;31m'
@@ -455,28 +457,44 @@ create_user_context() {
     fi
   done
 
-  # USER.md
-  echo -ne "  Your name: "
-  read -r user_name
-  echo -ne "  Your timezone [UTC]: "
-  read -r user_tz
-  user_tz="${user_tz:-UTC}"
-  echo -ne "  Brief description (role, what you do): "
-  read -r user_desc
-
-  # Back up any existing, user-edited context file before the wizard overwrites
-  # it on a re-run (a pristine, unedited template is not backed up).
-  for _f in USER GOALS; do
-    _live="$SCRIPT_DIR/user/${_f}.md"
-    _tpl="$SCRIPT_DIR/docs/data-room/templates/${_f}.template.md"
-    if [ -s "$_live" ] && ! { [ -f "$_tpl" ] && cmp -s "$_live" "$_tpl"; }; then
-      _bak="${_live}.bak.$(date +%Y%m%d%H%M%S)"
-      cp "$_live" "$_bak"
-      echo -e "  ${YELLOW}⚠${NC} Backed up your existing user/${_f}.md → user/$(basename "$_bak")"
+  # An existing, user-edited context file (non-empty, differs from its pristine
+  # template) is only replaced after an explicit yes; a backup is always kept.
+  _written=0
+  user_name=""; goal_near=""; goal_vision=""; goal_current=""
+  _ask_replace() {
+    local f="$1" live tpl ans
+    live="$SCRIPT_DIR/user/${f}.md"
+    tpl="$SCRIPT_DIR/docs/data-room/templates/${f}.template.md"
+    if [ -s "$live" ] && ! { [ -f "$tpl" ] && cmp -s "$live" "$tpl"; }; then
+      echo -ne "  user/${f}.md has your own edits. Replace it with new answers? A backup is kept. [y/N] "
+      read -r ans || ans=""
+      case "$ans" in
+        y|Y|yes|YES|Yes) ;;
+        *) echo -e "  ${GREEN}✓${NC} user/${f}.md kept"; return 1 ;;
+      esac
+      _bak="${live}.bak.$(date +%Y%m%d%H%M%S)"
+      if ! cp "$live" "$_bak" 2>/dev/null; then
+        echo -e "  ${YELLOW}⚠${NC} user/${f}.md left unchanged: no backup could be written"
+        return 1
+      fi
+      SETUP_BACKUPS+=("$_bak")
+      echo -e "  ${YELLOW}⚠${NC} Backed up your existing user/${f}.md → user/$(basename "$_bak")"
     fi
-  done
+    return 0
+  }
 
-  cat > "$SCRIPT_DIR/user/USER.md" << USEREOF
+  # USER.md
+  if _ask_replace USER; then
+    _written=1
+    echo -ne "  Your name: "
+    read -r user_name
+    echo -ne "  Your timezone [UTC]: "
+    read -r user_tz
+    user_tz="${user_tz:-UTC}"
+    echo -ne "  Brief description (role, what you do): "
+    read -r user_desc
+
+    cat > "$SCRIPT_DIR/user/USER.md" << USEREOF
 # About You
 
 - **Name:** $user_name
@@ -491,65 +509,71 @@ create_user_context() {
 
 *(Your AI will learn about you and suggest updates to this file.)*
 USEREOF
-  echo -e "  ${GREEN}✓${NC} user/USER.md created"
+    echo -e "  ${GREEN}✓${NC} user/USER.md created"
+  fi
 
   # GOALS.md — collect actual goals interactively
-  echo ""
-  echo -e "  ${BOLD}Now let's set your goals.${NC} Your AI uses these to prioritize and give better advice."
-  echo ""
-
-  echo -ne "  What are you working on right now? (e.g. professional, founder, student, job search, side project): "
-  read -r goal_current
-
-  echo -ne "  What's your #1 goal for the next 3–6 months? "
-  read -r goal_near
-
-  echo -ne "  Any milestones or deadlines? (e.g. launch by June, job search by July): "
-  read -r goal_milestones
-
-  echo -ne "  Where do you want to be in 2–3 years? "
-  read -r goal_vision
-
-  # Build GOALS.md with real content, fallback to prompts if skipped
-  {
-    echo "# Goals"
+  if _ask_replace GOALS; then
+    _written=1
     echo ""
-    echo "## What I'm Working On"
+    echo -e "  ${BOLD}Now let's set your goals.${NC} Your AI uses these to prioritize and give better advice."
     echo ""
-    if [ -n "$goal_current" ]; then
-      echo "$goal_current"
-    else
-      echo "*(What are you learning, building, or working on right now?)*"
-    fi
-    echo ""
-    echo "## Active Goal"
-    echo ""
-    if [ -n "$goal_near" ]; then
-      echo "**Goal:** $goal_near"
+
+    echo -ne "  What are you working on right now? (e.g. professional, founder, student, job search, side project): "
+    read -r goal_current
+
+    echo -ne "  What's your #1 goal for the next 3–6 months? "
+    read -r goal_near
+
+    echo -ne "  Any milestones or deadlines? (e.g. launch by June, job search by July): "
+    read -r goal_milestones
+
+    echo -ne "  Where do you want to be in 2–3 years? "
+    read -r goal_vision
+
+    # Build GOALS.md with real content, fallback to prompts if skipped
+    {
+      echo "# Goals"
       echo ""
-      if [ -n "$goal_milestones" ]; then
-        echo "**Milestones / Deadlines:**"
-        echo "$goal_milestones" | tr ',;' '\n' | sed 's/^[[:space:]]*/- [ ] /'
+      echo "## What I'm Working On"
+      echo ""
+      if [ -n "$goal_current" ]; then
+        echo "$goal_current"
+      else
+        echo "*(What are you learning, building, or working on right now?)*"
       fi
-    else
-      echo "*(What's the single most important thing you want to achieve in the next 3–6 months?)*"
-    fi
-    echo ""
-    echo "## Long-Term Vision"
-    echo ""
-    if [ -n "$goal_vision" ]; then
-      echo "$goal_vision"
-    else
-      echo "*(Where do you want to be in 2–3 years?)*"
-    fi
-    echo ""
-    echo "---"
-    echo ""
-    echo "*Update this file as your goals evolve. Your AI uses it to prioritize and contextualize.*"
-  } > "$SCRIPT_DIR/user/GOALS.md"
+      echo ""
+      echo "## Active Goal"
+      echo ""
+      if [ -n "$goal_near" ]; then
+        echo "**Goal:** $goal_near"
+        echo ""
+        if [ -n "$goal_milestones" ]; then
+          echo "**Milestones / Deadlines:**"
+          echo "$goal_milestones" | tr ',;' '\n' | sed 's/^[[:space:]]*/- [ ] /'
+        fi
+      else
+        echo "*(What's the single most important thing you want to achieve in the next 3–6 months?)*"
+      fi
+      echo ""
+      echo "## Long-Term Vision"
+      echo ""
+      if [ -n "$goal_vision" ]; then
+        echo "$goal_vision"
+      else
+        echo "*(Where do you want to be in 2–3 years?)*"
+      fi
+      echo ""
+      echo "---"
+      echo ""
+      echo "*Update this file as your goals evolve. Your AI uses it to prioritize and contextualize.*"
+    } > "$SCRIPT_DIR/user/GOALS.md"
+    echo -e "  ${GREEN}✓${NC} user/GOALS.md written with your goals"
+  fi
 
-  echo -e "  ${GREEN}✓${NC} user/GOALS.md written with your goals"
-  bun run scripts/seed-graph.ts --name "$user_name" --goal "$goal_near" --vision "$goal_vision" --current "$goal_current" --packs "general" 2>/dev/null || true
+  if [ "$_written" -eq 1 ]; then
+    bun run scripts/seed-graph.ts --name "$user_name" --goal "$goal_near" --vision "$goal_vision" --current "$goal_current" --packs "general" 2>/dev/null || true
+  fi
   echo ""
 }
 
@@ -644,6 +668,13 @@ print_finish() {
   echo -e "${GREEN}${BOLD}  ✅ Setup complete!${NC}"
   echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   echo ""
+  if [ "${#SETUP_BACKUPS[@]}" -gt 0 ]; then
+    echo -e "  ${BOLD}Your previous files were kept as:${NC}"
+    for _b in "${SETUP_BACKUPS[@]}"; do
+      echo -e "    ${CYAN}${_b}${NC}"
+    done
+    echo ""
+  fi
   echo -e "  ${BOLD}Next steps:${NC}"
   echo ""
   echo -e "  1. Run ${CYAN}bun run seed plan${NC} and paste the output into your AI agent."
@@ -690,6 +721,7 @@ main() {
   print_finish
 }
 
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
 # Parse flags
 FORCE_HOOKS=0
 for arg in "$@"; do
@@ -699,3 +731,4 @@ for arg in "$@"; do
 done
 
 main "$@"
+fi

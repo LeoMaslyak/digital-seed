@@ -68,7 +68,7 @@ try {
   console.log(`   Excluded: .env and .claude/settings.json (secrets stay on this machine).`);
   console.log(`\n   To import on another machine:`);
   console.log(`   1. Clone the repo`);
-  console.log(`   2. tar -xzf ${archiveName}`);
+  console.log(`   2. bun run import ${archiveName}`);
   console.log(`   3. Run ./setup.sh to configure API keys`);
 } catch (e) {
   console.error("Export failed:", e);

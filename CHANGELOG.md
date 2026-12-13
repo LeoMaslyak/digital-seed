@@ -69,6 +69,11 @@ All notable changes to Digital Seed will be documented in this file.
   print-only (no network, no subprocess) and the pasted block is plain text in
   every mode, so it stays copy-safe.
 
+### Changed
+
+- `setup.sh` asks before replacing an edited `user/USER.md` or `user/GOALS.md` on a re-run, and
+  lists any backups it made at the end.
+
 ### Fixed
 
 - **Setup silently did nothing in a folder whose path contains a space or non-ASCII characters.**
@@ -143,6 +148,14 @@ All notable changes to Digital Seed will be documented in this file.
   and their `--web` lookup, Drive uploads, `seed learn`, the AI provider cascade, `seed web research`
   and `web bulk --summarize` (both send fetched text to an AI provider), `seed drive upload`,
   `seed collab sync`, and the correct description of the `ask --run` / `chat` banner and receipt.
+
+- **`import` no longer writes archive contents into the checkout unchecked.** It now extracts to a
+  temp dir, writes only `user/` files (the agent policy file is still staged for review as
+  `.claude/CLAUDE.md.imported`), refuses links, special files and path escapes, and asks
+  before overwriting (non-interactive use needs `--overwrite`; a `.bak.<timestamp>` copy of each
+  replaced file is kept and never overwrites an existing file or another file the same import writes).
+  Other archive members such as `patterns/` and `mcp/servers.json` are listed but no longer written:
+  behaviour change.
 
 ## [0.6.1-alpha] - 2026-06-24
 
