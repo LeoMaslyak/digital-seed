@@ -324,6 +324,44 @@ test("AUDIT4 collab: an empty extra push URL is refused", async () => {
   }
 }, 60000);
 
+test("AUDIT6 collab: a blank push URL is refused on every git version", async () => {
+  const { root, env, remote } = repoWithRemote();
+  // a whitespace-only value is kept by every git version, unlike an empty one
+  expect(git(root, env, "config", "remote.origin.pushurl", " ").exitCode).toBe(0);
+  expect(git(root, env, "remote", "get-url", "--push", "--all", "origin").stdout).toBe(" \n");
+  put(root, "collab/projects/p/new.md", "one\n");
+  const localHead = head(root, env);
+  const remoteHead = head(remote, env);
+  const staged = git(root, env, "diff", "--cached", "--name-only").stdout;
+  const fetchUrl = git(root, env, "remote", "get-url", "origin").stdout.trim();
+
+  const r = await runSync(root, ["--confirm-remote", fetchUrl], env);
+  expect(r.code).toBe(2);
+  expect(r.stderr).toContain("no usable push URL");
+  expect(r.stdout + r.stderr).toContain("Nothing was committed or pushed.");
+  expect(head(root, env)).toBe(localHead);
+  expect(head(remote, env)).toBe(remoteHead);
+  expect(git(root, env, "diff", "--cached", "--name-only").stdout).toBe(staged);
+}, 60000);
+
+test("AUDIT6 collab: a blank extra push URL is refused and shown as empty", async () => {
+  const { root, env, remote } = repoWithRemote();
+  expect(git(root, env, "config", "--add", "remote.origin.pushurl", " ").exitCode).toBe(0);
+  expect(git(root, env, "config", "--add", "remote.origin.pushurl", remote).exitCode).toBe(0);
+  put(root, "collab/projects/p/new.md", "one\n");
+  const localHead = head(root, env);
+  const remoteHead = head(remote, env);
+  const staged = git(root, env, "diff", "--cached", "--name-only").stdout;
+
+  const r = await runSync(root, ["--confirm-remote", remote], env);
+  expect(r.code).toBe(2);
+  expect(r.stderr).toContain("push URLs");
+  expect(r.stderr).toContain("(empty)");
+  expect(head(root, env)).toBe(localHead);
+  expect(head(remote, env)).toBe(remoteHead);
+  expect(git(root, env, "diff", "--cached", "--name-only").stdout).toBe(staged);
+}, 60000);
+
 test("AUDIT4 collab: a pull that cannot apply cleanly never reports success", async () => {
   const { root, env, remote } = repoWithRemote();
   put(root, "collab/projects/p/one.md", "one\n");
