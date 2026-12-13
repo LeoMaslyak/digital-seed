@@ -156,9 +156,10 @@ All notable changes to Digital Seed will be documented in this file.
   replaced file is kept and never overwrites an existing file or another file the same import writes).
   Other archive members such as `patterns/` and `mcp/servers.json` are listed but no longer written:
   behaviour change.
-- **`import` backups never alias an archive member.** A backup never takes a name that, ignoring letter
-  case or Unicode normalization, matches a file the same import writes, so on macOS an archive cannot
-  replace a backup it just caused.
+- **`import` backups never alias an archive member.** A backup is never replaced during the same import.
+  Backup names skip, ignoring letter case and Unicode normalization, the files the import writes. A new
+  file is created exclusively, and if its name turns out to exist already (for example because macOS
+  treats two names as equal), that file is backed up before it is replaced.
 
 ## [0.6.1-alpha] - 2026-06-24
 

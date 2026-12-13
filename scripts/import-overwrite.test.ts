@@ -241,6 +241,30 @@ test("AUDIT6 import: a backup never takes a name that differs only in Unicode no
   await backupAliasCase(nfc.normalize("NFC"), (stamp) => `${nfc}.bak.${stamp}`.normalize("NFD"));
 }, 60000);
 
+// On Linux this passes on the old code too (ext4 aliases nothing); its real run is macOS CI.
+test("AUDIT7 import: names a macOS file system treats as equal to a backup never cost the original its only copy", async () => {
+  const { root } = prep();
+  put(root, "user/USER.md", "MINE");
+  const stampOf = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "").replace(/[-:T]/g, "");
+  const now = Date.now();
+  const members: Record<string, string> = { "user/USER.md": "IMPORTED" };
+  for (let s = -2; s <= 60; s++) {
+    const stamp = stampOf(new Date(now + s * 1000));
+    members[`user/U\u017FER.md.bak.${stamp}`] = `LONG-S-${stamp}`;
+    members[`user/U\u200CSER.md.bak.${stamp}`] = `ZWNJ-${stamp}`;
+  }
+  const a = buildArchive(members);
+  const r = await runCli(root, "scripts/import.ts", [a, "--overwrite"], { env: hermeticEnv(temp("imp-home-"), { TZ: "UTC" }) });
+  expect(r.code).toBe(0);
+  for (const [rel, content] of Object.entries(members)) {
+    if (rel === "user/USER.md") continue;
+    expect([rel, readFileSync(join(root, rel), "utf-8")]).toEqual([rel, content]);
+  }
+  const u = join(root, "user");
+  expect(readFileSync(join(u, "USER.md"), "utf-8")).toBe("IMPORTED");
+  expect(readdirSync(u).filter((n) => readFileSync(join(u, n), "utf-8") === "MINE").length).toBe(1);
+}, 60000);
+
 describe("setup.sh asks before replacing edited context", () => {
   const sh = readFileSync(join(process.cwd(), "setup.sh"), "utf-8");
   const hasGuard = sh.includes("BASH_SOURCE");

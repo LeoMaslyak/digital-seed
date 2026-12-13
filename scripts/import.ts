@@ -49,13 +49,14 @@ function stamp(d = new Date()): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-/**
- * Copy `dest` to `<dest>.bak.<ts>` without ever replacing an existing file; on a name clash try `-1`, `-2`, ...
- * A name the same import is about to write (`reserved`, folded) counts as a clash, so a later write cannot replace a backup.
- * Names are compared folded (Unicode NFC, lower case) because macOS file systems alias names that differ only that way.
- */
+// Compare names folded (NFC, lower case): predictable, though no fold tracks every file system.
 const fold = (p: string): string => p.normalize("NFC").toLowerCase();
 
+/**
+ * Copy `dest` to `<dest>.bak.<ts>` without ever replacing an existing file (it is created exclusively; on a clash try `-1`, `-2`, ...).
+ * Names the same import writes (`reserved`) are skipped, compared folded, which keeps names predictable.
+ * New files are created exclusively too, so the file system has the final word.
+ */
 function backupFile(dest: string, ts: string, reserved: Set<string>): string {
   for (let n = 0; n <= 100; n++) {
     const bak = n === 0 ? `${dest}.bak.${ts}` : `${dest}.bak.${ts}-${n}`;
@@ -176,11 +177,14 @@ export async function runImport(archive: string, flags: ImportFlags = {}, deps: 
     const ts = stamp();
     const planned = new Set(toWrite.map((w) => fold(w.dest)));
     for (const w of toWrite) {
-      if (w.exists) {
-        const bak = backupFile(w.dest, ts, planned);
-        console.log(`  Backup: ${bak}`);
-      }
       mkdirSync(dirname(w.dest), { recursive: true });
+      if (!w.exists) {
+        try { copyFileSync(w.src, w.dest, constants.COPYFILE_EXCL); continue; }
+        catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
+        // The name exists now (e.g. a case- or normalization-insensitive file system treats it as a file this import wrote, or its backup), so back it up before replacing it.
+      }
+      const bak = backupFile(w.dest, ts, planned);
+      console.log(`  Backup: ${bak}`);
       copyFileSync(w.src, w.dest);
     }
     console.log(`Imported ${toWrite.length} file(s) under user/; ${skipped.length} identical file(s) skipped.`);

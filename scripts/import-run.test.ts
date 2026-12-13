@@ -46,3 +46,27 @@ describe("runImport interactive path", () => {
     expect(readFileSync(join(root, "user", b[0]), "utf-8")).toBe("MINE");
   });
 });
+
+test("AUDIT7 import: a file that appears at a new file's path before it is written is backed up, not replaced", async () => {
+  const stage = temp("imp-stage-");
+  mkdirSync(join(stage, "user"));
+  writeFileSync(join(stage, "user/USER.md"), "IMPORTED");
+  writeFileSync(join(stage, "user/NEW.md"), "ARCHIVE-NEW");
+  const archive = join(temp("imp-out-"), "a.tar.gz");
+  expect(cleanExec("tar", ["-czf", archive, "-C", stage, "."]).exitCode).toBe(0);
+  const root = temp("imp-root-");
+  mkdirSync(join(root, "user"));
+  writeFileSync(join(root, "user/USER.md"), "MINE");
+  // the file appears after planning, while the confirmation is pending
+  const readLine = async () => { writeFileSync(join(root, "user/NEW.md"), "APPEARED"); return "yes"; };
+  const code = await runImport(archive, {}, { root, isTTY: true, readLine });
+  expect(code).toBe(0);
+  const u = join(root, "user");
+  expect(readFileSync(join(u, "NEW.md"), "utf-8")).toBe("ARCHIVE-NEW");
+  const others = readdirSync(u).filter((f) => f !== "NEW.md");
+  const appeared = others.filter((f) => readFileSync(join(u, f), "utf-8") === "APPEARED");
+  expect(appeared.length).toBe(1);
+  expect(appeared[0].startsWith("NEW.md.bak.")).toBe(true);
+  expect(readFileSync(join(u, "USER.md"), "utf-8")).toBe("IMPORTED");
+  expect(readdirSync(u).filter((f) => readFileSync(join(u, f), "utf-8") === "MINE").length).toBe(1);
+});
