@@ -11,11 +11,12 @@
  *   NOT share this archive publicly or send it to others.
  */
 
+import { fileURLToPath } from "url";
 import { execSync } from "child_process";
 import { existsSync, mkdirSync } from "fs";
 import { join, dirname } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORT_DIR = join(ROOT, "exports");
 const timestamp = new Date().toISOString().slice(0, 10);
 const archiveName = `digital-seed-export-${timestamp}.tar.gz`;
@@ -67,7 +68,7 @@ try {
   console.log(`   Excluded: .env and .claude/settings.json (secrets stay on this machine).`);
   console.log(`\n   To import on another machine:`);
   console.log(`   1. Clone the repo`);
-  console.log(`   2. tar -xzf ${archiveName}`);
+  console.log(`   2. bun run import ${archiveName}`);
   console.log(`   3. Run ./setup.sh to configure API keys`);
 } catch (e) {
   console.error("Export failed:", e);

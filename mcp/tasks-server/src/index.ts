@@ -9,6 +9,7 @@
  *   - tasks_update: Update a task's details
  */
 
+import { fileURLToPath } from "url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -18,7 +19,7 @@ import {
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { join, dirname } from "path";
 
-const ROOT = process.env.DIGITAL_SEED_ROOT || join(dirname(new URL(import.meta.url).pathname), "../../..");
+const ROOT = process.env.DIGITAL_SEED_ROOT || join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const DATA_DIR = join(ROOT, "data");
 const TASKS_FILE = join(DATA_DIR, "tasks.json");
 

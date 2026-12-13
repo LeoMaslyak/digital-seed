@@ -6,11 +6,12 @@
  * exists on npm (the typosquat/non-existent-package guard). Exit 1 on any
  * problem so CI fails the PR.
  */
+import { fileURLToPath } from "url";
 import { loadCatalog } from "./lib/catalog.ts";
 import { safeExec } from "./lib/safe-exec.ts";
 import { join, dirname } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const checkNpm = process.argv.includes("--npm");
 const checkRepos = process.argv.includes("--repos");
 

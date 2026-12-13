@@ -10,10 +10,11 @@
  *   bun run repo-bot search-all <query>
  */
 
+import { fileURLToPath } from "url";
 import { join, dirname } from "path";
 import { learnRepo, listIndexedRepos, forgetRepo, searchRepo, searchAllRepos } from "../core/src/repo-bot.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const cmd  = args[0];
 

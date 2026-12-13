@@ -12,6 +12,7 @@
  * Config: config/embeddings.yaml
  */
 
+import { fileURLToPath } from "url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -32,7 +33,7 @@ import { createHash } from "crypto";
 
 const ROOT =
   process.env.DIGITAL_SEED_ROOT ||
-  join(dirname(new URL(import.meta.url).pathname), "../../..");
+  join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const DATA_DIR = join(ROOT, "data", "rag");
 const DB_DIR = join(DATA_DIR, "lancedb");
 const STATUS_FILE = join(DATA_DIR, "status.json");

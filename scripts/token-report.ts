@@ -3,10 +3,11 @@
  * Digital Seed Token Report — View token usage across providers.
  */
 
+import { fileURLToPath } from "url";
 import { existsSync, readFileSync } from "fs";
 import { join, dirname } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE_FILE = join(ROOT, "data", "token-usage.json");
 
 interface TokenUsage {

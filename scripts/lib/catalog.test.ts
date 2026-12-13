@@ -1,10 +1,11 @@
+import { fileURLToPath } from "url";
 import { test, expect } from "bun:test";
 import { loadCatalog, matchNeed, BLAST_RADIUS_VOCAB } from "./catalog.ts";
 import { mkdtempSync, mkdirSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, dirname } from "path";
 
-const REPO_ROOT = join(dirname(new URL(import.meta.url).pathname), "..", "..");
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 test("the shipped catalog loads with zero validation problems", () => {
   const { entries, problems } = loadCatalog(REPO_ROOT);

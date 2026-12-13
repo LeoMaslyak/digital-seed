@@ -20,13 +20,14 @@
  *   Local ratings live in data/ratings.json.
  */
 
+import { fileURLToPath } from "url";
 import {
   readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, readdirSync,
 } from "fs";
 import { join, dirname } from "path";
 import { safeFetch } from "./lib/net-guard.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

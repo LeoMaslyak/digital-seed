@@ -5,9 +5,11 @@ set -euo pipefail
 # Digital Seed — Interactive Setup Wizard
 # ─────────────────────────────────────────────
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 CONFIG_DIR="$SCRIPT_DIR/config"
 ENV_FILE="$SCRIPT_DIR/.env"
+
+SETUP_BACKUPS=()
 
 # Colors
 RED='\033[0;31m'
@@ -455,28 +457,44 @@ create_user_context() {
     fi
   done
 
-  # USER.md
-  echo -ne "  Your name: "
-  read -r user_name
-  echo -ne "  Your timezone [UTC]: "
-  read -r user_tz
-  user_tz="${user_tz:-UTC}"
-  echo -ne "  Brief description (role, what you do): "
-  read -r user_desc
-
-  # Back up any existing, user-edited context file before the wizard overwrites
-  # it on a re-run (a pristine, unedited template is not backed up).
-  for _f in USER GOALS; do
-    _live="$SCRIPT_DIR/user/${_f}.md"
-    _tpl="$SCRIPT_DIR/docs/data-room/templates/${_f}.template.md"
-    if [ -s "$_live" ] && ! { [ -f "$_tpl" ] && cmp -s "$_live" "$_tpl"; }; then
-      _bak="${_live}.bak.$(date +%Y%m%d%H%M%S)"
-      cp "$_live" "$_bak"
-      echo -e "  ${YELLOW}⚠${NC} Backed up your existing user/${_f}.md → user/$(basename "$_bak")"
+  # An existing, user-edited context file (non-empty, differs from its pristine
+  # template) is only replaced after an explicit yes; a backup is always kept.
+  _written=0
+  user_name=""; goal_near=""; goal_vision=""; goal_current=""
+  _ask_replace() {
+    local f="$1" live tpl ans
+    live="$SCRIPT_DIR/user/${f}.md"
+    tpl="$SCRIPT_DIR/docs/data-room/templates/${f}.template.md"
+    if [ -s "$live" ] && ! { [ -f "$tpl" ] && cmp -s "$live" "$tpl"; }; then
+      echo -ne "  user/${f}.md has your own edits. Replace it with new answers? A backup is kept. [y/N] "
+      read -r ans || ans=""
+      case "$ans" in
+        y|Y|yes|YES|Yes) ;;
+        *) echo -e "  ${GREEN}✓${NC} user/${f}.md kept"; return 1 ;;
+      esac
+      _bak="${live}.bak.$(date +%Y%m%d%H%M%S)"
+      if ! cp "$live" "$_bak" 2>/dev/null; then
+        echo -e "  ${YELLOW}⚠${NC} user/${f}.md left unchanged: no backup could be written"
+        return 1
+      fi
+      SETUP_BACKUPS+=("$_bak")
+      echo -e "  ${YELLOW}⚠${NC} Backed up your existing user/${f}.md → user/$(basename "$_bak")"
     fi
-  done
+    return 0
+  }
 
-  cat > "$SCRIPT_DIR/user/USER.md" << USEREOF
+  # USER.md
+  if _ask_replace USER; then
+    _written=1
+    echo -ne "  Your name: "
+    read -r user_name
+    echo -ne "  Your timezone [UTC]: "
+    read -r user_tz
+    user_tz="${user_tz:-UTC}"
+    echo -ne "  Brief description (role, what you do): "
+    read -r user_desc
+
+    cat > "$SCRIPT_DIR/user/USER.md" << USEREOF
 # About You
 
 - **Name:** $user_name
@@ -491,65 +509,71 @@ create_user_context() {
 
 *(Your AI will learn about you and suggest updates to this file.)*
 USEREOF
-  echo -e "  ${GREEN}✓${NC} user/USER.md created"
+    echo -e "  ${GREEN}✓${NC} user/USER.md created"
+  fi
 
   # GOALS.md — collect actual goals interactively
-  echo ""
-  echo -e "  ${BOLD}Now let's set your goals.${NC} Your AI uses these to prioritize and give better advice."
-  echo ""
-
-  echo -ne "  What are you working on right now? (e.g. professional, founder, student, job search, side project): "
-  read -r goal_current
-
-  echo -ne "  What's your #1 goal for the next 3–6 months? "
-  read -r goal_near
-
-  echo -ne "  Any milestones or deadlines? (e.g. launch by June, job search by July): "
-  read -r goal_milestones
-
-  echo -ne "  Where do you want to be in 2–3 years? "
-  read -r goal_vision
-
-  # Build GOALS.md with real content, fallback to prompts if skipped
-  {
-    echo "# Goals"
+  if _ask_replace GOALS; then
+    _written=1
     echo ""
-    echo "## What I'm Working On"
+    echo -e "  ${BOLD}Now let's set your goals.${NC} Your AI uses these to prioritize and give better advice."
     echo ""
-    if [ -n "$goal_current" ]; then
-      echo "$goal_current"
-    else
-      echo "*(What are you learning, building, or working on right now?)*"
-    fi
-    echo ""
-    echo "## Active Goal"
-    echo ""
-    if [ -n "$goal_near" ]; then
-      echo "**Goal:** $goal_near"
+
+    echo -ne "  What are you working on right now? (e.g. professional, founder, student, job search, side project): "
+    read -r goal_current
+
+    echo -ne "  What's your #1 goal for the next 3–6 months? "
+    read -r goal_near
+
+    echo -ne "  Any milestones or deadlines? (e.g. launch by June, job search by July): "
+    read -r goal_milestones
+
+    echo -ne "  Where do you want to be in 2–3 years? "
+    read -r goal_vision
+
+    # Build GOALS.md with real content, fallback to prompts if skipped
+    {
+      echo "# Goals"
       echo ""
-      if [ -n "$goal_milestones" ]; then
-        echo "**Milestones / Deadlines:**"
-        echo "$goal_milestones" | tr ',;' '\n' | sed 's/^[[:space:]]*/- [ ] /'
+      echo "## What I'm Working On"
+      echo ""
+      if [ -n "$goal_current" ]; then
+        echo "$goal_current"
+      else
+        echo "*(What are you learning, building, or working on right now?)*"
       fi
-    else
-      echo "*(What's the single most important thing you want to achieve in the next 3–6 months?)*"
-    fi
-    echo ""
-    echo "## Long-Term Vision"
-    echo ""
-    if [ -n "$goal_vision" ]; then
-      echo "$goal_vision"
-    else
-      echo "*(Where do you want to be in 2–3 years?)*"
-    fi
-    echo ""
-    echo "---"
-    echo ""
-    echo "*Update this file as your goals evolve. Your AI uses it to prioritize and contextualize.*"
-  } > "$SCRIPT_DIR/user/GOALS.md"
+      echo ""
+      echo "## Active Goal"
+      echo ""
+      if [ -n "$goal_near" ]; then
+        echo "**Goal:** $goal_near"
+        echo ""
+        if [ -n "$goal_milestones" ]; then
+          echo "**Milestones / Deadlines:**"
+          echo "$goal_milestones" | tr ',;' '\n' | sed 's/^[[:space:]]*/- [ ] /'
+        fi
+      else
+        echo "*(What's the single most important thing you want to achieve in the next 3–6 months?)*"
+      fi
+      echo ""
+      echo "## Long-Term Vision"
+      echo ""
+      if [ -n "$goal_vision" ]; then
+        echo "$goal_vision"
+      else
+        echo "*(Where do you want to be in 2–3 years?)*"
+      fi
+      echo ""
+      echo "---"
+      echo ""
+      echo "*Update this file as your goals evolve. Your AI uses it to prioritize and contextualize.*"
+    } > "$SCRIPT_DIR/user/GOALS.md"
+    echo -e "  ${GREEN}✓${NC} user/GOALS.md written with your goals"
+  fi
 
-  echo -e "  ${GREEN}✓${NC} user/GOALS.md written with your goals"
-  bun run scripts/seed-graph.ts --name "$user_name" --goal "$goal_near" --vision "$goal_vision" --current "$goal_current" --packs "general" 2>/dev/null || true
+  if [ "$_written" -eq 1 ]; then
+    bun run scripts/seed-graph.ts --name "$user_name" --goal "$goal_near" --vision "$goal_vision" --current "$goal_current" --packs "general" 2>/dev/null || true
+  fi
   echo ""
 }
 
@@ -613,83 +637,28 @@ configure_agent() {
 # ─── Step 7: Setup Git hooks ───
 
 setup_git_hooks() {
-  # Pre-commit hook to prevent secret leaks. Mirrors `bun run seed hooks install`.
-  # Patterns require an actual key-shaped suffix so documentation about
-  # patterns does not trigger the block. Only added lines are scanned.
-  local hooks_dir="$SCRIPT_DIR/.git/hooks"
-  local hook_file="$hooks_dir/pre-commit"
-  mkdir -p "$hooks_dir"
-
-  # Respect an existing hook instead of blindly overwriting it. Pass --force
-  # (./setup.sh --force) to replace a hook that this installer didn't write.
-  if [ -e "$hook_file" ] && [ "$FORCE_HOOKS" != "1" ]; then
-    if grep -q "Digital Seed pre-commit secret-scan hook" "$hook_file" 2>/dev/null; then
-      echo -e "  ${GREEN}✓${NC} Updating Digital Seed pre-commit hook"
-    else
-      echo -e "  ${YELLOW}⚠${NC} A pre-commit hook already exists at .git/hooks/pre-commit"
-      echo -e "    Leaving it untouched. Re-run with ${CYAN}./setup.sh --force${NC} to replace it,"
-      echo -e "    or install the secret-scan hook manually: ${CYAN}bun run seed hooks install${NC}"
-      return 0
-    fi
+  # The hook itself is written by `bun run seed hooks install`, so both
+  # installers produce the identical, generated hook (one pattern list).
+  if [ ! -d "$SCRIPT_DIR/.git" ]; then
+    echo -e "  ${YELLOW}⚠${NC} Not a git working tree; skipping the secret-scan pre-commit hook"
+    return 0
   fi
-
-  cat > "$hook_file" << 'HOOKEOF'
-#!/usr/bin/env bash
-# Digital Seed pre-commit secret-scan hook.
-# Installed by: ./setup.sh (or: bun run seed hooks install)
-# Best-effort scan of staged additions for likely secrets (API keys, DB/conn
-# strings, OAuth client secrets, Slack/AWS/Telegram tokens, private keys).
-
-# Keep only added lines, dropping the diff '+++' file headers. Both greps use
-# -E (ERE) so '\+' is a literal '+'. (In BRE, '\+' is a one-or-more quantifier,
-# which would make '^\+\+\+' match every added line and silently empty ADDED —
-# i.e. fail open.)
-ADDED=$(git diff --cached --diff-filter=ACM | grep -E '^\+' | grep -Ev '^\+\+\+')
-if [ -z "$ADDED" ]; then exit 0; fi
-
-# POSIX ERE (grep -E) patterns. \s -> [[:space:]], \d -> [0-9].
-PATTERNS=(
-  # Provider API keys (sk-, sk-ant-, sk-proj-, Google AIza)
-  'sk-[A-Za-z0-9_-]{20,}'
-  'sk-ant-[A-Za-z0-9-]{20,}'
-  'AIza[0-9A-Za-z_-]{30,}'
-  # GitHub tokens (classic PAT + OAuth)
-  'ghp_[A-Za-z0-9]{30,}'
-  'gho_[A-Za-z0-9]{30,}'
-  'github_pat_[A-Za-z0-9_]{20,}'
-  'sk_(live|test)_[A-Za-z0-9]{16,}'
-  # Database / connection strings with inline credentials
-  # (covers postgres/postgresql/mysql/mongodb(+srv)/redis/amqp and any other
-  # scheme://user:pass@ form). Written as a generic scheme charclass rather than
-  # a large alternation so it matches reliably across grep variants.
-  '[a-z][a-z0-9+.-]*://[^[:space:]:@/]+:[^[:space:]@/]+@'
-  # OAuth client secret in JSON
-  '"client_secret"[[:space:]]*:[[:space:]]*"[^"]+"'
-  # Slack tokens
-  'xox[baprs]-[A-Za-z0-9-]{10,}'
-  # AWS access key id
-  'AKIA[0-9A-Z]{16}'
-  # Telegram bot token
-  '[0-9]{6,}:[A-Za-z0-9_-]{30,}'
-  # PEM private key block
-  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-)
-
-for pattern in "${PATTERNS[@]}"; do
-  # -e guards patterns that begin with '-' (e.g. the PEM block) from being
-  # misread as grep options.
-  if echo "$ADDED" | grep -Eq -e "$pattern"; then
-    echo ""
-    echo "❌ BLOCKED by Digital Seed pre-commit hook:"
-    echo "   A staged addition matches a likely-secret pattern: $pattern"
-    echo "   Move the secret to .env (git-ignored) and commit again."
-    echo "   To override (not recommended): git commit --no-verify ..."
-    echo ""
-    exit 1
+  if ! command -v bun >/dev/null 2>&1; then
+    echo -e "  ${YELLOW}⚠${NC} bun not found yet; run ${CYAN}bun run seed hooks install${NC} later to add the secret-scan hook"
+    return 0
   fi
-done
-HOOKEOF
-  chmod +x "$hook_file"
+  local args=(hooks install)
+  # Our own hook is refreshed by `seed hooks install` itself, which keeps a
+  # backup of the old one; a foreign hook is left alone unless --force.
+  if [ "${FORCE_HOOKS:-0}" = "1" ]; then
+    args+=(--force)
+  fi
+  if ! (cd "$SCRIPT_DIR" && bun "$SCRIPT_DIR/scripts/seed.ts" "${args[@]}"); then
+    echo -e "  ${YELLOW}⚠${NC} The secret-scan hook was not installed."
+    echo -e "    Re-run with ${CYAN}./setup.sh --force${NC} to replace an existing hook,"
+    echo -e "    or install it later: ${CYAN}bun run seed hooks install${NC}"
+  fi
+  return 0
 }
 
 # ─── Finish ───
@@ -699,6 +668,13 @@ print_finish() {
   echo -e "${GREEN}${BOLD}  ✅ Setup complete!${NC}"
   echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   echo ""
+  if [ "${#SETUP_BACKUPS[@]}" -gt 0 ]; then
+    echo -e "  ${BOLD}Your previous files were kept as:${NC}"
+    for _b in "${SETUP_BACKUPS[@]}"; do
+      echo -e "    ${CYAN}${_b}${NC}"
+    done
+    echo ""
+  fi
   echo -e "  ${BOLD}Next steps:${NC}"
   echo ""
   echo -e "  1. Run ${CYAN}bun run seed plan${NC} and paste the output into your AI agent."
@@ -733,18 +709,19 @@ print_finish() {
 main() {
   print_header
   check_prerequisites
-  # Install the secret-scan pre-commit hook BEFORE collecting any provider keys,
-  # so the guard is in place the moment secrets start landing on disk.
-  setup_git_hooks
   configure_providers
   select_setup_profile
   configure_integrations
   create_user_context
   install_dependencies
+  # The hook is written by `bun run seed hooks install`, which needs the
+  # dependencies installed above.
+  setup_git_hooks
   configure_agent
   print_finish
 }
 
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
 # Parse flags
 FORCE_HOOKS=0
 for arg in "$@"; do
@@ -754,3 +731,4 @@ for arg in "$@"; do
 done
 
 main "$@"
+fi

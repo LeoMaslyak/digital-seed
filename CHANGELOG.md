@@ -69,7 +69,54 @@ All notable changes to Digital Seed will be documented in this file.
   print-only (no network, no subprocess) and the pasted block is plain text in
   every mode, so it stays copy-safe.
 
+### Changed
+
+- `setup.sh` asks before replacing an edited `user/USER.md` or `user/GOALS.md` on a re-run, and
+  lists any backups it made at the end.
+
+### Fixed
+
+- **Setup silently did nothing in a folder whose path contains a space or non-ASCII characters.**
+  Script locations were derived from the percent-escaped URL path, so a checkout in a folder such as
+  `my seed/` resolved to a directory that does not exist and `seed start` created no `user/` files
+  while claiming they already existed. Paths are now resolved with `fileURLToPath`. `seed start` and
+  `seed onboard` now stop with an error (exit code 1) naming the files they could not create instead
+  of reporting that the files exist.
+
 ### Security
+
+- **The secret-blocking git hook no longer fails open and now covers what the docs promise.** The hook
+  written by `seed hooks install` ran `grep -E` without `-e`, so the PEM private-key pattern (which starts
+  with `-----`) was read as a grep option: grep failed, the failure counted as "no match", and private keys
+  passed. It also lacked `github_pat_`, Stripe `sk_live_`/`sk_test_`/`rk_live_` and `NAME_API_KEY=value`
+  patterns, although earlier changelog text said these were added to every layer (that claim was wrong for
+  this hook). Both installers (`seed hooks install` and `setup.sh`) now write one identical hook, generated
+  from a single pattern list (`scripts/lib/commit-secret-patterns.ts`), and `scripts/pre-commit-check.ts`
+  uses the same list. A scan failure (grep or git error) now blocks the commit instead of letting it
+  through. It also checks renamed files and ignores forced diff colour. Database URL schemes now match
+  in any letter case, and `setup.sh` installs the hook after the dependencies. User-visible: if you
+  installed the hook before, run `bun run seed hooks install` once to update it; `seed hooks status` and
+  `seed start` say when it is out of date. The replaced hook is kept as
+  `.git/hooks/pre-commit.bak.<timestamp>`, and `setup.sh` no longer forces the replacement.
+
+- **`seed collab sync` no longer publishes without consent.** It used to commit and push local
+  `collab/` changes to whatever the push remote was, which on a fork is often a public repository.
+  It now resolves the push remote the way git does, shows its URL (credentials removed) and the
+  changed files, and asks you to type "yes" before the first push to each remote; the answer is
+  remembered per remote in `data/collab-sync-remotes.json`. Without a terminal it refuses (exit 2)
+  unless you pass `--confirm-remote <url>` with the matching URL.
+  The sync commit now contains only `collab/`; the confirmation lists earlier local commits that the
+  push would also publish; a remote without exactly one push URL is refused. If anything outside
+  `collab/` is staged or modified, the pull after the push stops with an error and changes nothing. A
+  remote whose push URL differs from its fetch URL gets a notice instead of a commit list.
+  This changes scripted use. Git calls now run in argv form.
+- **Nested secrets under `collab/` are ignored again.** The `!collab/**` rule had re-included
+  `.env`, `.env.*`, `data/`, `logs/` and `node_modules/` at any depth below `collab/`; they are now
+  re-ignored.
+- **`user/README.md` (and the FAQ and fresh-clone notes) corrected:** all `user/*.md` context files
+  are git-ignored; only `user/README.md` is tracked.
+- **`seed start` suggests the secret-scan hook** (`bun run seed hooks install`) when it is not
+  installed. Print only; nothing is installed.
 
 - **Terminal-escape hardening for the journey state (found by the A6 hostile
   audit).** Two pre-existing gaps were closed: (1) the parking-lot/`focus`
@@ -89,6 +136,32 @@ All notable changes to Digital Seed will be documented in this file.
   existence check (confirmed 404 fails; transient/network errors only warn), and
   the `catalog-check` CI workflow runs `--npm --repos`. Closes the catalog's #1
   safety promise — "every entry points at a real repo".
+
+- **`seed digest --save` and the scheduled digest no longer send to Telegram, email or webhook targets.**
+  `--save` previously ran every enabled delivery target in `config/digest.yaml`, so the installed daily
+  job could post the digest off the machine. Behaviour change: `--save` now writes the local file only
+  (and prints a reminder when targets are configured); run `seed digest --deliver` to send. An already
+  installed schedule keeps running but stays local from now on.
+- **`seed chat --dry-run` added.** Prints an example first-turn payload (with a placeholder question) and the
+  egress banner and sends nothing; works without a terminal, provider or consent, as `seed ask --run --dry-run` does.
+- **Egress table completed** in `docs/what-leaves-your-machine.md`: digest delivery, deck/excel generation
+  and their `--web` lookup, Drive uploads, `seed learn`, the AI provider cascade, `seed web research`
+  and `web bulk --summarize` (both send fetched text to an AI provider), `seed drive upload`,
+  `seed collab sync`, and the correct description of the `ask --run` / `chat` banner and receipt.
+
+- **`import` no longer writes archive contents into the checkout unchecked.** It now extracts to a
+  temp dir, writes only `user/` files (the agent policy file is still staged for review as
+  `.claude/CLAUDE.md.imported`), refuses links, special files and path escapes, and asks
+  before overwriting (non-interactive use needs `--overwrite`; a `.bak.<timestamp>` copy of each
+  replaced file is kept and never overwrites an existing file or another file the same import writes).
+  Other archive members such as `patterns/` and `mcp/servers.json` are listed but no longer written:
+  behaviour change.
+- **`import` never loses content to a name clash.** Before anything is replaced, what is at that name is
+  copied to a new backup that is created exclusively, so no file or backup loses its content during an
+  import. Backup names skip, ignoring letter case and Unicode normalization, the files the import writes.
+  A new file is created exclusively; if its name turns out to exist already (for example because macOS
+  treats two names as equal), that file is backed up first, so a backup can end up under a second `.bak`
+  name.
 
 ## [0.6.1-alpha] - 2026-06-24
 

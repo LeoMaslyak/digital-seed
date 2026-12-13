@@ -6,10 +6,11 @@
  *   bun run scripts/seed-graph.ts --name "Name" --goal "Goal" --vision "Vision" --current "Current" --packs "a,b,c"
  */
 
+import { fileURLToPath } from "url";
 import { join, dirname } from "path";
 import { loadGraph, saveGraph, addNode, addEdge } from "../core/src/knowledge-graph.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function parseArgs(): Record<string, string> {
   const args = process.argv.slice(2);

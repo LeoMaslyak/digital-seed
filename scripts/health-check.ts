@@ -3,10 +3,11 @@
  * Digital Seed Health Check — Quick system status overview.
  */
 
+import { fileURLToPath } from "url";
 import { existsSync, readFileSync, statSync } from "fs";
 import { join, dirname } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const checks: { name: string; status: "ok" | "warn" | "fail"; detail: string }[] = [];
 

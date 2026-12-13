@@ -7,6 +7,7 @@
  *   bun run scripts/excel-gen.ts            (list templates)
  */
 
+import { fileURLToPath } from "url";
 import ExcelJS from "exceljs";
 import { join, dirname } from "path";
 import { mkdirSync, existsSync } from "fs";
@@ -14,7 +15,7 @@ import { aiCall } from "./lib/ai-call.ts";
 import { fetchCaseContext } from "./lib/web-fetcher.ts";
 import { fenceUntrusted } from "./lib/fence.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORTS_DIR = join(ROOT, "exports");
 
 const TEMPLATES: Record<string, string> = {

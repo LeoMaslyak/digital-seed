@@ -7,11 +7,12 @@
  *   bun run update --yes
  */
 
+import { fileURLToPath } from "url";
 import { spawnSync } from "child_process";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const skipConfirm = process.argv.includes("--yes") || process.argv.includes("-y");
 
 function getVersion(): string {

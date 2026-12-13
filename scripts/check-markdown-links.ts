@@ -13,10 +13,11 @@
  * Exit code 0 if all links resolve, 1 otherwise.
  */
 
+import { fileURLToPath } from "url";
 import { readFileSync, statSync, existsSync, readdirSync } from "fs";
 import { join, dirname, resolve, relative } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 interface BrokenLink {
   source: string;       // relative path of the file containing the link

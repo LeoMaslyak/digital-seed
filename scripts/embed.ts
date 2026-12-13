@@ -9,11 +9,12 @@
  *   bun run embed --path <p>   — Index a specific path
  */
 
+import { fileURLToPath } from "url";
 import { readFileSync, existsSync, readdirSync, statSync, lstatSync, mkdirSync, writeFileSync } from "fs";
 import { join, dirname, extname, relative } from "path";
 import { createHash } from "crypto";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_DIR = join(ROOT, "data", "rag");
 const DB_DIR = join(DATA_DIR, "lancedb");
 const STATUS_FILE = join(DATA_DIR, "status.json");

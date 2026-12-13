@@ -10,6 +10,7 @@
  * reads, the model call, stdin/stdout) is behind the RunAskDeps seam so
  * tests never touch the real network.
  */
+import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
 import { join, dirname } from "path";
 import { createInterface } from "readline";
@@ -134,7 +135,7 @@ export async function runAsk(question: string, flags: RunAskFlags, deps: RunAskD
 
 /** CLI entrypoint — delegated to by `seed ask --run/--dry-run/--revoke-consent`. */
 async function main(): Promise<void> {
-  const root = join(dirname(new URL(import.meta.url).pathname), "..");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const argv = process.argv.slice(2);
   const has = (f: string) => argv.includes(f);
 

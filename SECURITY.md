@@ -12,7 +12,7 @@ For a plain-language privacy boundary, start with [What Leaves Your Machine?](do
 | Data exfiltration by Digital Seed itself | The 15-minute beginner path reads/writes local files only. A few **advanced, opt-in** commands reach the network and are documented in [What Leaves Your Machine?](docs/what-leaves-your-machine.md): `bun install` fetches packages from the public npm registry; `bun run seed web ...` (advanced) calls `r.jina.ai` and, with `--summarize`, puts the fetched page text into your AI provider's prompt; `bun run seed index` / `bun run embed` embed **locally (Ollama) by default** and only upload file text to OpenAI if you explicitly set `RAG_EMBED_CLOUD=1`. |
 | Cross-user data access | Every instance is an isolated local folder. There is no shared backend. |
 | Malicious or buggy MCP servers | MCP servers run as ordinary local processes with whatever permissions you start them with — Digital Seed does not sandbox them. Only install MCP servers from sources you trust and review their code. |
-| Secret in commit history | The optional pre-commit hook blocks staged diffs containing known key prefixes (`sk-ant-`, `sk-proj-`, etc.) and obvious `*_API_KEY=` lines. It is best-effort, not exhaustive. |
+| Secret in commit history | The optional pre-commit hook (`bun run seed hooks install`) blocks staged additions containing Anthropic/OpenAI (`sk-ant-`, `sk-`, `sk-proj-`), Google (`AIza`), GitHub (`ghp_`, `gho_`, `github_pat_`), Stripe (`sk_live_`, `sk_test_`, `rk_live_`), Slack, AWS and Telegram tokens, URLs with embedded credentials, `client_secret` JSON, PEM private keys and `NAME_API_KEY=value` lines. If the scan itself cannot run, the commit is blocked (`git commit --no-verify` bypasses deliberately). It is best-effort, not exhaustive. |
 | Prompt injection via files | Context files in `user/` are user-controlled. AI agents that read them will inherit whatever the files say — treat content from third parties as untrusted. |
 
 ## Data storage
@@ -90,6 +90,7 @@ Digital Seed's own commands stay local with a small number of explicit exception
 - `bun run seed web fetch <url>` / `bun run seed web search "query"` (advanced commands, not part of the 15-minute path) call `r.jina.ai` to render web pages. With `--summarize`, the fetched page text is also put into your AI provider's prompt.
 - `bun run seed index` / `bun run embed` build the local retrieval index using **local embeddings (Ollama) by default** — nothing leaves your machine. Setting `RAG_EMBED_CLOUD=1` is an explicit opt-in that uploads the text of indexed files to OpenAI's embeddings API.
 - `bun run seed drive ...` (maintainer-only) talks to Google Drive via the `gog` wrapper.
+- `bun run seed digest --deliver` posts the digest to Telegram/email webhooks you configured (`--save` and the scheduled job stay local), and `seed deck` / `seed excel` with `--fill` send a topic prompt to an AI provider; see the table in [What Leaves Your Machine?](docs/what-leaves-your-machine.md).
 - Anything you paste into your AI agent goes to that provider; that is independent of Digital Seed.
 
 ## Best practices

@@ -9,6 +9,7 @@
  *   bun run seed web research "<query>"
  */
 
+import { fileURLToPath } from "url";
 import { readFileSync, existsSync, mkdirSync } from "fs";
 import { join, dirname } from "path";
 import { fetchMarkdown, fetchSelector } from "./lib/web-fetcher.ts";
@@ -16,7 +17,7 @@ import { fetchWithBrowser } from "./lib/browser-fetcher.ts";
 import { downloadFile, downloadBulk, downloadAndUpload } from "./lib/file-downloader.ts";
 import { aiCall } from "./lib/ai-call.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORTS_DIR = join(ROOT, "exports");
 
 const args = process.argv.slice(2);

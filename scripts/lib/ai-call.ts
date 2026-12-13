@@ -13,12 +13,13 @@
  * No external dependencies — .env parsed manually, HTTP via fetch().
  */
 
+import { fileURLToPath } from "url";
 import { execSync } from "child_process";
 import { readFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { safeExec } from "./safe-exec.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 // ── .env loader (no deps) ───────────────────────────────────────────
 

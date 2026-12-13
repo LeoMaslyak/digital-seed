@@ -12,6 +12,7 @@
  * network call other than the injected model `call`. See the "no-tools
  * invariant" test in chat-cli.test.ts for the exact guardrail.
  */
+import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
 import { createInterface } from "readline";
 import { join, dirname } from "path";
@@ -28,6 +29,7 @@ export interface RunChatFlags {
   sendAnyway?: boolean;
   only?: string[];
   exclude?: string[];
+  dryRun?: boolean;
 }
 
 export interface RunChatDeps {
@@ -65,6 +67,15 @@ export async function runChat(flags: RunChatFlags, deps: RunChatDeps = {}): Prom
   if (hits.length && !flags.sendAnyway) {
     err(renderFirstRunDisclosure(buildEgressPreview("", bundle, provider, hits)) + "\n");
     return 1;
+  }
+
+  // Dry-run — print the first-turn payload + banner, send nothing, no TTY/provider/consent needed.
+  if (flags.dryRun) {
+    out(buildTurnPrompt([], "<your message>", routeSpecialist("<your message>"), bundle, nonce()) + "\n");
+    err(renderEgressBanner(buildEgressPreview("", bundle, provider, [])) + "\n");
+    err("Later turns also resend the conversation so far.\n");
+    err("(dry run — nothing was sent)\n");
+    return 0;
   }
 
   if (!isTTY) {
@@ -125,7 +136,7 @@ export async function runChat(flags: RunChatFlags, deps: RunChatDeps = {}): Prom
 /** CLI entrypoint — delegated to by `seed chat`. One shared readline iterator
  * serves both the first-run consent line and the conversation loop. */
 function main(): void {
-  const root = join(dirname(new URL(import.meta.url).pathname), "..");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const argv = process.argv.slice(2);
   const listFlag = (name: string): string[] | undefined => {
     const a = argv.find((x) => x.startsWith(name + "="));
@@ -139,7 +150,7 @@ function main(): void {
   };
   const lines: AsyncIterable<string> = { [Symbol.asyncIterator]: () => iterator };
   void runChat(
-    { root, sendAnyway: argv.includes("--send-anyway"), only: listFlag("--only"), exclude: listFlag("--exclude") },
+    { root, sendAnyway: argv.includes("--send-anyway"), dryRun: argv.includes("--dry-run"), only: listFlag("--only"), exclude: listFlag("--exclude") },
     { readLine, lines },
   ).then((code) => {
     rl.close();
