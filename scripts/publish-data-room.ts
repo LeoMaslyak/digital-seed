@@ -37,11 +37,12 @@
  *                                permission error does not block the rest of the publish.
  */
 
+import { fileURLToPath } from "url";
 import { existsSync, readFileSync, statSync, realpathSync } from "fs";
 import { join, dirname, basename, relative, resolve, isAbsolute } from "path";
 import { execFileSync } from "child_process";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 interface ManifestEntry {
   folder: string;

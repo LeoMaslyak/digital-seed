@@ -14,6 +14,7 @@
  *   bun run scripts/scheduler.ts --cron        # print raw cron entries
  */
 
+import { fileURLToPath } from "url";
 import { writeFileSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { join, dirname } from "path";
 import { execSync } from "child_process";
@@ -26,7 +27,7 @@ import { loadAutonomyConfig, describePermissions } from "../core/src/autonomy.ts
 const CRON_BLOCK_BEGIN = "# >>> digital-seed scheduled tasks >>>";
 const CRON_BLOCK_END = "# <<< digital-seed scheduled tasks <<<";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BUN_PATH = process.execPath;  // path to current bun binary
 
 // ---------------------------------------------------------------------------

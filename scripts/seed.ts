@@ -26,6 +26,7 @@
  *   health               System health check       (→ health-check)
  */
 
+import { fileURLToPath } from "url";
 import { spawnSync } from "child_process";
 import { join, dirname } from "path";
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync } from "fs";
@@ -41,7 +42,7 @@ import { routeSpecialist, buildAskPrompt, normalizeQuestion } from "./lib/ask.ts
 import { safeExec, commandExists } from "./lib/safe-exec.ts";
 import { loadCatalog, matchNeed, formatEntry, tierBadge } from "./lib/catalog.ts";
 
-const ROOT   = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT   = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args   = process.argv.slice(2);
 const cmd    = args[0];
 const rest   = args.slice(1);
@@ -490,20 +491,39 @@ const USER_CONTEXT_FILES = [
  * from its pristine template in docs/data-room/templates/ when missing. Never
  * overwrites an existing (possibly edited) file.
  */
-function materializeUserContext(): string[] {
+function materializeUserContext(): {
+  created: string[];
+  existing: string[];
+  problems: { file: string; reason: string }[];
+} {
   const created: string[] = [];
+  const existing: string[] = [];
+  const problems: { file: string; reason: string }[] = [];
   for (const name of USER_CONTEXT_FILES) {
+    const file = `user/${name}.md`;
     const dest = join(ROOT, "user", `${name}.md`);
-    if (existsSync(dest)) continue;
+    if (existsSync(dest)) { existing.push(file); continue; }
+    const tplRel = `docs/data-room/templates/${name}.template.md`;
     const tpl = join(ROOT, "docs", "data-room", "templates", `${name}.template.md`);
-    if (!existsSync(tpl)) continue;
+    if (!existsSync(tpl)) { problems.push({ file, reason: `template not found: ${tplRel}` }); continue; }
     try {
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, readFileSync(tpl, "utf-8"), "utf-8");
-      created.push(`user/${name}.md`);
-    } catch { /* best-effort; `seed doctor` will surface anything still missing */ }
+      created.push(file);
+    } catch (e) {
+      problems.push({ file, reason: e instanceof Error ? e.message : String(e) });
+    }
   }
-  return created;
+  return { created, existing, problems };
+}
+
+/** Print which context files could not be created and exit 1. */
+function failContextSetup(problems: { file: string; reason: string }[]): never {
+  console.error("Could not create your personal context files:");
+  for (const p of problems) console.error(`  - ${p.file}: ${p.reason}`);
+  console.error(`Folder used: ${ROOT}`);
+  console.error("Check that this is a complete checkout and that the folder is writable.");
+  process.exit(1);
 }
 
 /**
@@ -1157,7 +1177,8 @@ else if (cmd === "onboard" || cmd === "init") {
   if (rest.includes("--write-first-win")) {
     writeFirstWin({ force: rest.includes("--force") });
   } else {
-    const created = materializeUserContext();
+    const { created, problems } = materializeUserContext();
+    if (problems.length > 0) failContextSetup(problems);
     if (created.length > 0) {
       console.log(`📝 Created your personal context files from templates: ${created.join(", ")}`);
       console.log("   They live under the git-ignored user/ tree — edit freely; they are never committed.\n");
@@ -1181,7 +1202,8 @@ else if (cmd === "start") {
   console.log(dim("No accounts to create, nothing to break. Everything stays on your machine.\n"));
 
   // 1. Materialize the personal context files (idempotent).
-  const created = materializeUserContext();
+  const { created, problems } = materializeUserContext();
+  if (problems.length > 0) failContextSetup(problems);
   if (created.length > 0) {
     console.log(h("1. Your context files are ready"));
     console.log(`   Created ${created.length} files under user/ (git-ignored — never committed).`);

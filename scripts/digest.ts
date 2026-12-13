@@ -10,6 +10,7 @@
  *   bun run digest --save       — save to logs/digests/YYYY-MM-DD.md
  */
 
+import { fileURLToPath } from "url";
 import { join, dirname } from "path";
 import {
   generateDigest,
@@ -18,7 +19,7 @@ import {
   loadDigestConfig,
 } from "../core/src/daily-digest.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 
 const wantJson    = args.includes("--json");

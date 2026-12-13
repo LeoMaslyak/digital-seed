@@ -3,11 +3,12 @@
  * Digital Seed Import — Restore from a portable archive.
  */
 
+import { fileURLToPath } from "url";
 import { existsSync, writeFileSync } from "fs";
 import { resolve, join, dirname, sep } from "path";
 import { safeExec } from "./lib/safe-exec.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const archive = process.argv[2];
 
 if (!archive) {

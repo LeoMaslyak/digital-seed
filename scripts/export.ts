@@ -11,11 +11,12 @@
  *   NOT share this archive publicly or send it to others.
  */
 
+import { fileURLToPath } from "url";
 import { execSync } from "child_process";
 import { existsSync, mkdirSync } from "fs";
 import { join, dirname } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORT_DIR = join(ROOT, "exports");
 const timestamp = new Date().toISOString().slice(0, 10);
 const archiveName = `digital-seed-export-${timestamp}.tar.gz`;

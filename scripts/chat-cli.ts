@@ -12,6 +12,7 @@
  * network call other than the injected model `call`. See the "no-tools
  * invariant" test in chat-cli.test.ts for the exact guardrail.
  */
+import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
 import { createInterface } from "readline";
 import { join, dirname } from "path";
@@ -125,7 +126,7 @@ export async function runChat(flags: RunChatFlags, deps: RunChatDeps = {}): Prom
 /** CLI entrypoint — delegated to by `seed chat`. One shared readline iterator
  * serves both the first-run consent line and the conversation loop. */
 function main(): void {
-  const root = join(dirname(new URL(import.meta.url).pathname), "..");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const argv = process.argv.slice(2);
   const listFlag = (name: string): string[] | undefined => {
     const a = argv.find((x) => x.startsWith(name + "="));

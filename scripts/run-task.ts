@@ -15,6 +15,7 @@
  *   bun run scripts/run-task.ts memory-maintenance --dry-run
  */
 
+import { fileURLToPath } from "url";
 import { join, dirname } from "path";
 import {
   loadAutonomyConfig,
@@ -26,7 +27,7 @@ import { recordOutcome } from "../core/src/precedent-learning.ts";
 import { detectActivityState, shouldRunAutonomously, getStateBehaviourGuidance } from "../core/src/activity-state.ts";
 import { isOfflineMode, NETWORK_REQUIRED_CATEGORIES } from "../core/src/offline-mode.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // ---------------------------------------------------------------------------
 // Task library — prompts for the agent to use

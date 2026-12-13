@@ -13,6 +13,7 @@
  *   - graph_remove: Remove a node or edge
  */
 
+import { fileURLToPath } from "url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -25,7 +26,7 @@ import { randomUUID } from "node:crypto";
 // Import core graph module (relative path to core/src)
 const ROOT =
   process.env.DIGITAL_SEED_ROOT ||
-  join(dirname(new URL(import.meta.url).pathname), "../../..");
+  join(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 // Inline the graph operations to avoid cross-package import issues with MCP servers
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs";

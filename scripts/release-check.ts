@@ -32,11 +32,12 @@
  * dry-run only and opt-in.
  */
 
+import { fileURLToPath } from "url";
 import { spawnSync, type SpawnSyncReturns } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { join, dirname } from "path";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 
 if (args.includes("-h") || args.includes("--help")) {

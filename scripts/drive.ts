@@ -8,11 +8,12 @@
  *   bun run seed drive bulk <file.txt> [--drive]
  */
 
+import { fileURLToPath } from "url";
 import { existsSync, readFileSync, mkdirSync } from "fs";
 import { join, dirname } from "path";
 import { downloadFile, downloadBulk, uploadToDrive, downloadAndUpload } from "./lib/file-downloader.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORTS_DIR = join(ROOT, "exports");
 
 const args = process.argv.slice(2);

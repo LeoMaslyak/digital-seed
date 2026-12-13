@@ -69,6 +69,15 @@ All notable changes to Digital Seed will be documented in this file.
   print-only (no network, no subprocess) and the pasted block is plain text in
   every mode, so it stays copy-safe.
 
+### Fixed
+
+- **Setup silently did nothing in a folder whose path contains a space or non-ASCII characters.**
+  Script locations were derived from the percent-escaped URL path, so a checkout in a folder such as
+  `my seed/` resolved to a directory that does not exist and `seed start` created no `user/` files
+  while claiming they already existed. Paths are now resolved with `fileURLToPath`. `seed start` and
+  `seed onboard` now stop with an error (exit code 1) naming the files they could not create instead
+  of reporting that the files exist.
+
 ### Security
 
 - **Terminal-escape hardening for the journey state (found by the A6 hostile
