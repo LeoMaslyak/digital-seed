@@ -80,6 +80,20 @@ All notable changes to Digital Seed will be documented in this file.
 
 ### Security
 
+- **The secret-blocking git hook no longer fails open and now covers what the docs promise.** The hook
+  written by `seed hooks install` ran `grep -E` without `-e`, so the PEM private-key pattern (which starts
+  with `-----`) was read as a grep option: grep failed, the failure counted as "no match", and private keys
+  passed. It also lacked `github_pat_`, Stripe `sk_live_`/`sk_test_`/`rk_live_` and `NAME_API_KEY=value`
+  patterns, although earlier changelog text said these were added to every layer (that claim was wrong for
+  this hook). Both installers (`seed hooks install` and `setup.sh`) now write one identical hook, generated
+  from a single pattern list (`scripts/lib/commit-secret-patterns.ts`), and `scripts/pre-commit-check.ts`
+  uses the same list. A scan failure (grep or git error) now blocks the commit instead of letting it
+  through. It also checks renamed files and ignores forced diff colour. Database URL schemes now match
+  in any letter case, and `setup.sh` installs the hook after the dependencies. User-visible: if you
+  installed the hook before, run `bun run seed hooks install` once to update it; `seed hooks status` and
+  `seed start` say when it is out of date. The replaced hook is kept as
+  `.git/hooks/pre-commit.bak.<timestamp>`, and `setup.sh` no longer forces the replacement.
+
 - **Terminal-escape hardening for the journey state (found by the A6 hostile
   audit).** Two pre-existing gaps were closed: (1) the parking-lot/`focus`
   sanitizer missed the 8-bit C1 control range (CSI/OSC/ST, `\x80–\x9f`) — now

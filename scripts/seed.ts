@@ -29,7 +29,7 @@
 import { fileURLToPath } from "url";
 import { spawnSync } from "child_process";
 import { join, dirname } from "path";
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, copyFileSync, constants as fsConstants } from "fs";
 import { detectActivityState, describeState } from "../core/src/activity-state.ts";
 import { describeOfflineMode } from "../core/src/offline-mode.ts";
 import { loadJourney, loadGuidanceMap, nextStep, PHASES, syncMyPlanText, park, completeStep, refreshJourney, phaseProgress, whyForPhase, unblockPrompt } from "./lib/journey.ts";
@@ -40,6 +40,7 @@ import { buildTrustReport, renderTrustReport } from "./lib/trust-surface.ts";
 import { loadGlossary, lookup, suggest, formatTerm } from "./lib/glossary.ts";
 import { routeSpecialist, buildAskPrompt, normalizeQuestion } from "./lib/ask.ts";
 import { safeExec, commandExists } from "./lib/safe-exec.ts";
+import { HOOK_MARKER, renderPreCommitHook } from "./lib/commit-secret-patterns.ts";
 import { loadCatalog, matchNeed, formatEntry, tierBadge } from "./lib/catalog.ts";
 
 const ROOT   = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -539,8 +540,8 @@ function redactSecret(match: string): string {
 }
 
 function privacyScan(): void {
-  // Canonical secret regex set (shared shape with the pre-commit hook and the
-  // collab boundary scanner). These match secret SHAPES, not the repo author's
+  // File-at-rest secret-shape set (its own list; the commit hook's list lives in
+  // scripts/lib/commit-secret-patterns.ts). These match secret SHAPES, not the repo author's
   // personal identity — a user's name/employer/school can never be hardcoded
   // here, so the previous author deny-list was removed entirely.
   const risky = [
@@ -706,48 +707,40 @@ function localSearch(query: string): void {
 }
 
 function preCommitHookBody(): string {
-  // Canonical secret-shape set — kept identical to setup.sh's installed hook and
-  // the privacy scan so the kit has ONE secret-pattern source of truth. Only
+  // One hook for both installers (`seed hooks install` and setup.sh): the body
+  // and its pattern list come from scripts/lib/commit-secret-patterns.ts. Only
   // +-added lines are scanned, so a deletion never re-flags a removed reference.
-  return `#!/usr/bin/env bash
-# Digital Seed pre-commit secret-scan hook.
-# Installed by: bun run seed hooks install
-# Best-effort scan of staged additions for likely API keys / private keys.
+  // (privacyScan below is a separate file-at-rest scan with its own list.)
+  return renderPreCommitHook();
+}
 
-ADDED=$(git diff --cached --diff-filter=ACM | grep '^+' | grep -v '^+++')
-if [ -z "$ADDED" ]; then exit 0; fi
+type HookState = "none" | "current" | "outdated" | "foreign";
 
-# POSIX ERE (grep -E). Covers provider keys, GitHub PAT/OAuth, DB/connection
-# strings with inline credentials, OAuth client secrets, Slack, AWS, Telegram,
-# and PEM private keys.
-PATTERNS=(
-  'sk-[A-Za-z0-9_-]{20,}'
-  'sk-ant-[A-Za-z0-9-]{20,}'
-  'AIza[0-9A-Za-z_-]{30,}'
-  'ghp_[A-Za-z0-9]{30,}'
-  'gho_[A-Za-z0-9]{30,}'
-  '[a-z][a-z0-9+.-]*://[^[:space:]:@/]+:[^[:space:]@/]+@'
-  '"client_secret"[[:space:]]*:[[:space:]]*"[^"]+"'
-  'xox[baprs]-[A-Za-z0-9-]{10,}'
-  'AKIA[0-9A-Z]{16}'
-  '[0-9]{6,}:[A-Za-z0-9_-]{30,}'
-  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-)
+/** Classify .git/hooks/pre-commit: absent, byte-identical to ours, ours but older, or someone else's. */
+function preCommitHookState(): HookState {
+  const target = join(ROOT, ".git", "hooks", "pre-commit");
+  if (!existsSync(target)) return "none";
+  let current = "";
+  try { current = readFileSync(target, "utf-8"); } catch { return "foreign"; }
+  if (!current.includes(HOOK_MARKER)) return "foreign";
+  return current === preCommitHookBody() ? "current" : "outdated";
+}
 
-for pattern in "\${PATTERNS[@]}"; do
-  if echo "$ADDED" | grep -Eq "$pattern"; then
-    echo ""
-    echo "❌ BLOCKED by Digital Seed pre-commit hook:"
-    echo "   A staged addition matches a likely-secret pattern: $pattern"
-    echo "   Move the secret to .env (git-ignored) and commit again."
-    echo "   To override (not recommended): git commit --no-verify ..."
-    echo ""
-    exit 1
-  fi
-done
-
-exit 0
-`;
+/** Copy the hook to `pre-commit.bak.<YYYYMMDDHHMMSS>` beside it, never replacing a file; returns the backup's file name. */
+function backupHook(target: string): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  const ts = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  for (let n = 0; n <= 100; n++) {
+    const name = n === 0 ? `pre-commit.bak.${ts}` : `pre-commit.bak.${ts}-${n}`;
+    try {
+      copyFileSync(target, join(dirname(target), name), fsConstants.COPYFILE_EXCL);
+      return name;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+  }
+  throw new Error("no free backup name after 100 tries");
 }
 
 function hooksInstall(options: { force?: boolean } = {}): void {
@@ -760,17 +753,29 @@ function hooksInstall(options: { force?: boolean } = {}): void {
   const hooksDir = join(gitDir, "hooks");
   mkdirSync(hooksDir, { recursive: true });
   const target = join(hooksDir, "pre-commit");
+  let updated = false;
+  let backupName = "";
   if (existsSync(target) && !options.force) {
-    const current = readFileSync(target, "utf-8");
-    if (current.includes("Digital Seed pre-commit secret-scan hook")) {
+    const state = preCommitHookState();
+    if (state === "current") {
       console.log("✅ Digital Seed pre-commit hook already installed at .git/hooks/pre-commit");
-      console.log("   Pass --force to overwrite.");
       return;
     }
-    console.log("⚠️  A non-Digital-Seed pre-commit hook is already installed.");
-    console.log(`   Path: ${target}`);
-    console.log("   Re-run with --force to replace it (your existing hook will be overwritten).");
-    process.exit(1);
+    if (state === "outdated") {
+      // Keep the old file: the user may have added their own lines to it.
+      try {
+        backupName = backupHook(target);
+      } catch (err) {
+        console.error(`❌ Could not keep a backup of the existing hook, so it was not replaced: ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(1);
+      }
+      updated = true;
+    } else {
+      console.log("⚠️  A non-Digital-Seed pre-commit hook is already installed.");
+      console.log(`   Path: ${target}`);
+      console.log("   Re-run with --force to replace it (your existing hook will be overwritten).");
+      process.exit(1);
+    }
   }
   writeFileSync(target, preCommitHookBody(), "utf-8");
   try {
@@ -779,6 +784,12 @@ function hooksInstall(options: { force?: boolean } = {}): void {
   } catch (err) {
     console.error(`⚠️  Wrote the hook but could not chmod +x: ${err instanceof Error ? err.message : String(err)}`);
   }
+  if (updated) {
+    console.log("✅ Updated the Digital Seed pre-commit hook to the current version.");
+    console.log(`   Your previous hook was saved as .git/hooks/${backupName}`);
+    console.log(`   Location: .git/hooks/pre-commit`);
+    return;
+  }
   console.log("✅ Installed Digital Seed pre-commit secret-scan hook.");
   console.log(`   Location: .git/hooks/pre-commit`);
   console.log("   It will refuse commits that contain obvious API-key patterns.");
@@ -786,9 +797,8 @@ function hooksInstall(options: { force?: boolean } = {}): void {
 }
 
 function preCommitHookInstalled(): boolean {
-  // Accept any executable pre-commit hook. setup.sh and `seed hooks install`
-  // produce different bodies; both qualify as "installed" for the
-  // onboard/doctor warning. `seed hooks install --force` still uses the
+  // Accept any existing pre-commit hook (including one the user wrote) as
+  // "installed" for the onboard/doctor warning. `seed hooks install --force` still uses the
   // Digital-Seed-specific marker to decide whether to overwrite safely.
   const target = join(ROOT, ".git/hooks/pre-commit");
   return existsSync(target);
@@ -1163,6 +1173,10 @@ else if (cmd === "hooks") {
   } else if (sub === "status" || !sub) {
     if (preCommitHookInstalled()) {
       console.log("✅ Digital Seed pre-commit hook is installed.");
+      if (preCommitHookState() === "outdated") {
+        console.log("⚠️  The installed Digital Seed pre-commit hook is out of date.");
+        console.log("   Update with: bun run seed hooks install");
+      }
     } else {
       console.log("⚠️  Pre-commit hook is NOT installed.");
       console.log("   Install with: bun run seed hooks install");

@@ -613,83 +613,28 @@ configure_agent() {
 # ─── Step 7: Setup Git hooks ───
 
 setup_git_hooks() {
-  # Pre-commit hook to prevent secret leaks. Mirrors `bun run seed hooks install`.
-  # Patterns require an actual key-shaped suffix so documentation about
-  # patterns does not trigger the block. Only added lines are scanned.
-  local hooks_dir="$SCRIPT_DIR/.git/hooks"
-  local hook_file="$hooks_dir/pre-commit"
-  mkdir -p "$hooks_dir"
-
-  # Respect an existing hook instead of blindly overwriting it. Pass --force
-  # (./setup.sh --force) to replace a hook that this installer didn't write.
-  if [ -e "$hook_file" ] && [ "$FORCE_HOOKS" != "1" ]; then
-    if grep -q "Digital Seed pre-commit secret-scan hook" "$hook_file" 2>/dev/null; then
-      echo -e "  ${GREEN}✓${NC} Updating Digital Seed pre-commit hook"
-    else
-      echo -e "  ${YELLOW}⚠${NC} A pre-commit hook already exists at .git/hooks/pre-commit"
-      echo -e "    Leaving it untouched. Re-run with ${CYAN}./setup.sh --force${NC} to replace it,"
-      echo -e "    or install the secret-scan hook manually: ${CYAN}bun run seed hooks install${NC}"
-      return 0
-    fi
+  # The hook itself is written by `bun run seed hooks install`, so both
+  # installers produce the identical, generated hook (one pattern list).
+  if [ ! -d "$SCRIPT_DIR/.git" ]; then
+    echo -e "  ${YELLOW}⚠${NC} Not a git working tree; skipping the secret-scan pre-commit hook"
+    return 0
   fi
-
-  cat > "$hook_file" << 'HOOKEOF'
-#!/usr/bin/env bash
-# Digital Seed pre-commit secret-scan hook.
-# Installed by: ./setup.sh (or: bun run seed hooks install)
-# Best-effort scan of staged additions for likely secrets (API keys, DB/conn
-# strings, OAuth client secrets, Slack/AWS/Telegram tokens, private keys).
-
-# Keep only added lines, dropping the diff '+++' file headers. Both greps use
-# -E (ERE) so '\+' is a literal '+'. (In BRE, '\+' is a one-or-more quantifier,
-# which would make '^\+\+\+' match every added line and silently empty ADDED —
-# i.e. fail open.)
-ADDED=$(git diff --cached --diff-filter=ACM | grep -E '^\+' | grep -Ev '^\+\+\+')
-if [ -z "$ADDED" ]; then exit 0; fi
-
-# POSIX ERE (grep -E) patterns. \s -> [[:space:]], \d -> [0-9].
-PATTERNS=(
-  # Provider API keys (sk-, sk-ant-, sk-proj-, Google AIza)
-  'sk-[A-Za-z0-9_-]{20,}'
-  'sk-ant-[A-Za-z0-9-]{20,}'
-  'AIza[0-9A-Za-z_-]{30,}'
-  # GitHub tokens (classic PAT + OAuth)
-  'ghp_[A-Za-z0-9]{30,}'
-  'gho_[A-Za-z0-9]{30,}'
-  'github_pat_[A-Za-z0-9_]{20,}'
-  'sk_(live|test)_[A-Za-z0-9]{16,}'
-  # Database / connection strings with inline credentials
-  # (covers postgres/postgresql/mysql/mongodb(+srv)/redis/amqp and any other
-  # scheme://user:pass@ form). Written as a generic scheme charclass rather than
-  # a large alternation so it matches reliably across grep variants.
-  '[a-z][a-z0-9+.-]*://[^[:space:]:@/]+:[^[:space:]@/]+@'
-  # OAuth client secret in JSON
-  '"client_secret"[[:space:]]*:[[:space:]]*"[^"]+"'
-  # Slack tokens
-  'xox[baprs]-[A-Za-z0-9-]{10,}'
-  # AWS access key id
-  'AKIA[0-9A-Z]{16}'
-  # Telegram bot token
-  '[0-9]{6,}:[A-Za-z0-9_-]{30,}'
-  # PEM private key block
-  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-)
-
-for pattern in "${PATTERNS[@]}"; do
-  # -e guards patterns that begin with '-' (e.g. the PEM block) from being
-  # misread as grep options.
-  if echo "$ADDED" | grep -Eq -e "$pattern"; then
-    echo ""
-    echo "❌ BLOCKED by Digital Seed pre-commit hook:"
-    echo "   A staged addition matches a likely-secret pattern: $pattern"
-    echo "   Move the secret to .env (git-ignored) and commit again."
-    echo "   To override (not recommended): git commit --no-verify ..."
-    echo ""
-    exit 1
+  if ! command -v bun >/dev/null 2>&1; then
+    echo -e "  ${YELLOW}⚠${NC} bun not found yet; run ${CYAN}bun run seed hooks install${NC} later to add the secret-scan hook"
+    return 0
   fi
-done
-HOOKEOF
-  chmod +x "$hook_file"
+  local args=(hooks install)
+  # Our own hook is refreshed by `seed hooks install` itself, which keeps a
+  # backup of the old one; a foreign hook is left alone unless --force.
+  if [ "${FORCE_HOOKS:-0}" = "1" ]; then
+    args+=(--force)
+  fi
+  if ! (cd "$SCRIPT_DIR" && bun "$SCRIPT_DIR/scripts/seed.ts" "${args[@]}"); then
+    echo -e "  ${YELLOW}⚠${NC} The secret-scan hook was not installed."
+    echo -e "    Re-run with ${CYAN}./setup.sh --force${NC} to replace an existing hook,"
+    echo -e "    or install it later: ${CYAN}bun run seed hooks install${NC}"
+  fi
+  return 0
 }
 
 # ─── Finish ───
@@ -733,14 +678,14 @@ print_finish() {
 main() {
   print_header
   check_prerequisites
-  # Install the secret-scan pre-commit hook BEFORE collecting any provider keys,
-  # so the guard is in place the moment secrets start landing on disk.
-  setup_git_hooks
   configure_providers
   select_setup_profile
   configure_integrations
   create_user_context
   install_dependencies
+  # The hook is written by `bun run seed hooks install`, which needs the
+  # dependencies installed above.
+  setup_git_hooks
   configure_agent
   print_finish
 }
