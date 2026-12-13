@@ -1260,6 +1260,11 @@ else if (cmd === "start") {
   console.log(dim("Not sure what to ask your agent? Run `bun run seed examples` for ready-to-paste tasks."));
   console.log(dim("Have a task in mind? `bun run seed ask \"<your task>\"` builds the whole prompt for you."));
   console.log(dim("Lost or coming back later? Run `bun run seed guide` any time — it always tells you your single next step."));
+  if (!preCommitHookInstalled()) {
+    console.log(dim("Optional: `bun run seed hooks install` blocks API keys from being committed by accident."));
+  } else if (preCommitHookState() === "outdated") {
+    console.log(dim("Optional: `bun run seed hooks install` updates your secret-scan hook to the current version."));
+  }
 }
 else if (cmd === "intro") {
   const framesArg = rest.find((arg) => arg.startsWith("--frames="));

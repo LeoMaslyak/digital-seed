@@ -43,3 +43,9 @@ config/token-budget.json
 # Un-ignore collab/ explicitly since data/ is ignored above
 !collab/
 !collab/**
+# Re-ignore secrets and runtime data at any depth below collab/ (the negation above would re-include them)
+collab/**/.env
+collab/**/.env.*
+collab/**/data/
+collab/**/logs/
+collab/**/node_modules/

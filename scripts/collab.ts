@@ -19,7 +19,7 @@
  *   bun run collab summary
  */
 
-import { execSync } from "child_process";
+import { safeExec } from "./lib/safe-exec.ts";
 import {
   createProject, listProjects, getProject, addProjectNote, getProjectContext,
   createStudyGroup, listStudyGroups, getStudyGroup,
@@ -38,7 +38,7 @@ PROJECTS
   bun run collab create <name> [--desc "..."] [--members a,b] [--tags t1,t2]
   bun run collab invite <project> <github-handle>
   bun run collab share <project> [--copy]
-  bun run collab sync
+  bun run collab sync [--confirm-remote <url>]   Publishing asks first (or pass the remote URL)
   bun run collab list
   bun run collab note <project> "<note>" [--author <handle>]
   bun run collab context <project>
@@ -274,10 +274,9 @@ else if (cmd === "hook") {
 else if (cmd === "check") {
   let staged: string[] = [];
   try {
-    const out = execSync("git diff --cached --name-only --diff-filter=ACM", {
-      encoding: "utf-8",
-      cwd: root,
-    }).trim();
+    const res = safeExec("git", ["diff", "--cached", "--name-only", "--diff-filter=ACM"], { cwd: root });
+    if (res.exitCode !== 0) throw new Error("git failed");
+    const out = res.stdout.trim();
     staged = out ? out.split("\n").filter(Boolean) : [];
   } catch { /* not in git or no staged files */ }
 
@@ -454,53 +453,10 @@ else if (cmd === "share") {
 }
 
 // ── bun run collab sync ───────────────────────────────────────────────────────
-// Pull collab/ updates from the shared git remote (if configured).
+// Pull collab/ updates; publishing local changes needs per-remote consent.
 else if (cmd === "sync") {
-  const { execSync: exec } = await import("child_process");
-  const { existsSync } = await import("fs");
-  const { join } = await import("path");
-
-  // Check if this repo has a remote
-  let hasRemote = false;
-  try {
-    const remotes = exec("git remote", { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();
-    hasRemote = remotes.length > 0;
-  } catch { /* not a git repo */ }
-
-  if (!hasRemote) {
-    console.log("⚠  No git remote configured.");
-    console.log("   To sync collab/ with teammates, push this repo to GitHub:");
-    console.log("   git remote add origin <your-repo-url>");
-    console.log("   git push -u origin main");
-    process.exit(0);
-  }
-
-  console.log("Syncing collab/ with remote...\n");
-  try {
-    // Stage and push any local collab changes first
-    const status = exec("git status --short collab/", { cwd: root, encoding: "utf8" }).trim();
-    if (status) {
-      exec("git add collab/", { cwd: root });
-      exec('git commit -m "collab: sync"', { cwd: root });
-      exec("git push", { cwd: root });
-      console.log("  ✓ Pushed local changes");
-    }
-    // Pull remote changes
-    exec("git pull --rebase", { cwd: root });
-    console.log("  ✓ Pulled remote changes");
-
-    // Re-index collab for RAG
-    try {
-      exec(`bun run embed --path "${join(root, "collab")}" --silent`, { cwd: root });
-      console.log("  ✓ Collab index updated");
-    } catch { /* embed not critical */ }
-
-    console.log("\n✅ Collab synced.");
-  } catch (e) {
-    console.error(`❌ Sync failed: ${(e as Error).message}`);
-    console.error("   Resolve any conflicts in collab/ then try again.");
-    process.exit(1);
-  }
+  const { runCollabSync } = await import("./lib/collab-sync.ts");
+  process.exit(await runCollabSync(root, args.slice(1)));
 }
 
 // ── Unknown ───────────────────────────────────────────────────────────────────

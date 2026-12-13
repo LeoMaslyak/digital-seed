@@ -15,7 +15,7 @@ Start with COMPASS.md — that's the one with the most leverage. DOMAINS.md is w
 It does a tiered scan at session start: a lightweight summary pass first, then loads full detail only for files relevant to your current request. This keeps context loading fast and token-efficient.
 
 **Q: Can I share my `user/` files with collaborators?**
-No — and the system is designed to discourage it. The four files you fill in (`USER.md`, `GOALS.md`, `MEMORY.md`, `PREFERENCES.md`) are gitignored; the three starter templates (`COMPASS.md`, `ANTI-GOALS.md`, `DOMAINS.md`) are tracked, so run `bun run seed privacy-scan` before pushing forks and install the optional pre-commit hook with `bun run seed hooks install`. See [SECURITY.md](../SECURITY.md#data-storage) for the full trust boundary. For collaboration, use `collab/` instead.
+No — and the system is designed to discourage it. The files you fill in under `user/` (`USER.md`, `GOALS.md`, `MEMORY.md`, `PREFERENCES.md`, `COMPASS.md`, `ANTI-GOALS.md`, `DOMAINS.md`) are all gitignored; the starter templates live in `docs/data-room/templates/`. As an extra check, run `bun run seed privacy-scan` before pushing forks and install the optional pre-commit hook with `bun run seed hooks install`. See [SECURITY.md](../SECURITY.md#data-storage) for the full trust boundary. For collaboration, use `collab/` instead.
 
 See [governance.md](governance.md) for a full guide to the personal context files.
 
@@ -36,7 +36,7 @@ Digital Seed does not recommend one agent for everyone. Claude Code is strong fo
 Not directly — ChatGPT doesn't support MCP. You can copy patterns manually, but you won't get the full infrastructure benefits.
 
 **Q: Is my data private?**
-Mostly. `data/`, `logs/`, and the four personal `user/*.md` files (`USER.md`, `GOALS.md`, `MEMORY.md`, `PREFERENCES.md`) are gitignored. Three other `user/` files (`COMPASS.md`, `ANTI-GOALS.md`, `DOMAINS.md`) ship as tracked starter templates — if you fill them with personal content in a fork, `git status` will not warn you. Run `bun run seed privacy-scan` before pushing, and optionally install the pre-commit hook with `bun run seed hooks install`. API calls go directly from your machine to your chosen provider. See [SECURITY.md](../SECURITY.md) and [what-leaves-your-machine.md](what-leaves-your-machine.md).
+Mostly. `data/`, `logs/`, and the personal `user/*.md` files (`USER.md`, `GOALS.md`, `MEMORY.md`, `PREFERENCES.md`, `COMPASS.md`, `ANTI-GOALS.md`, `DOMAINS.md`) are gitignored; only `user/README.md` is tracked. As an extra check, run `bun run seed privacy-scan` before pushing, and optionally install the pre-commit hook with `bun run seed hooks install`. API calls go directly from your machine to your chosen provider. See [SECURITY.md](../SECURITY.md) and [what-leaves-your-machine.md](what-leaves-your-machine.md).
 
 **Q: Can I use this offline?**
 Yes for local operations. See [offline-mode.md](offline-mode.md) and set `offline: true` in `config/config.yaml` to disable network-dependent tasks.

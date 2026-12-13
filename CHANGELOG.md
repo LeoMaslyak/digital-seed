@@ -94,6 +94,25 @@ All notable changes to Digital Seed will be documented in this file.
   `seed start` say when it is out of date. The replaced hook is kept as
   `.git/hooks/pre-commit.bak.<timestamp>`, and `setup.sh` no longer forces the replacement.
 
+- **`seed collab sync` no longer publishes without consent.** It used to commit and push local
+  `collab/` changes to whatever the push remote was, which on a fork is often a public repository.
+  It now resolves the push remote the way git does, shows its URL (credentials removed) and the
+  changed files, and asks you to type "yes" before the first push to each remote; the answer is
+  remembered per remote in `data/collab-sync-remotes.json`. Without a terminal it refuses (exit 2)
+  unless you pass `--confirm-remote <url>` with the matching URL.
+  The sync commit now contains only `collab/`; the confirmation lists earlier local commits that the
+  push would also publish; a remote without exactly one push URL is refused. If anything outside
+  `collab/` is staged or modified, the pull after the push stops with an error and changes nothing. A
+  remote whose push URL differs from its fetch URL gets a notice instead of a commit list.
+  This changes scripted use. Git calls now run in argv form.
+- **Nested secrets under `collab/` are ignored again.** The `!collab/**` rule had re-included
+  `.env`, `.env.*`, `data/`, `logs/` and `node_modules/` at any depth below `collab/`; they are now
+  re-ignored.
+- **`user/README.md` (and the FAQ and fresh-clone notes) corrected:** all `user/*.md` context files
+  are git-ignored; only `user/README.md` is tracked.
+- **`seed start` suggests the secret-scan hook** (`bun run seed hooks install`) when it is not
+  installed. Print only; nothing is installed.
+
 - **Terminal-escape hardening for the journey state (found by the A6 hostile
   audit).** Two pre-existing gaps were closed: (1) the parking-lot/`focus`
   sanitizer missed the 8-bit C1 control range (CSI/OSC/ST, `\x80–\x9f`) — now
