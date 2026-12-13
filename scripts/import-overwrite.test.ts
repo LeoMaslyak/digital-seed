@@ -195,6 +195,52 @@ test("AUDIT4 import: a backup never takes the name of a file the same import wri
   }
 }, 60000);
 
+/**
+ * Import `members` over a user/ file `existing` (content MINE) and check that no backup takes a name that
+ * aliases an archive member once letter case and Unicode normalization are folded away.
+ */
+async function backupAliasCase(existing: string, memberFor: (stamp: string) => string) {
+  const { root } = prep();
+  const fold = (p: string) => p.normalize("NFC").toLowerCase();
+  put(root, `user/${existing}`, "MINE");
+  const stampOf = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "").replace(/[-:T]/g, "");
+  const now = Date.now();
+  const members: Record<string, string> = { [`user/${existing}`]: "IMPORTED" };
+  for (let s = -2; s <= 60; s++) {
+    const stamp = stampOf(new Date(now + s * 1000));
+    members[`user/${memberFor(stamp)}`] = `ARCHIVE-${stamp}`;
+  }
+  const memberNames = Object.keys(members).map((m) => m.slice("user/".length));
+  const a = buildArchive(members);
+  const before = readdirSync(join(root, "user"));
+  const r = await runCli(root, "scripts/import.ts", [a, "--overwrite"], { env: hermeticEnv(temp("imp-home-"), { TZ: "UTC" }) });
+  expect(r.code).toBe(0);
+  const present = readdirSync(join(root, "user"));
+  const memberFolded = new Set(memberNames.map(fold));
+  // exactly one backup of the file, not an archive member, keeps the original content
+  const kept = present.filter((n) => fold(n).startsWith(`${fold(existing)}.bak.`) && !memberNames.includes(n) && readFileSync(join(root, "user", n), "utf-8") === "MINE");
+  expect(kept.length).toBe(1);
+  // every archive member holds its archive content
+  for (const [rel, content] of Object.entries(members)) {
+    expect([rel, readFileSync(join(root, rel), "utf-8")]).toEqual([rel, content]);
+  }
+  // no newly created name aliases an archive member
+  const beforeFolded = new Set(before.map(fold));
+  const created = present.filter((n) => !beforeFolded.has(fold(n)) && !memberNames.includes(n));
+  const aliased = created.filter((n) => memberFolded.has(fold(n)));
+  expect(aliased).toEqual([]);
+}
+
+test("AUDIT6 import: a backup never takes a name that differs only in letter case from a file the same import writes", async () => {
+  await backupAliasCase("USER.md", (stamp) => `USER.md.BAK.${stamp}`);
+}, 60000);
+
+test("AUDIT6 import: a backup never takes a name that differs only in Unicode normalization from a file the same import writes", async () => {
+  const nfc = "Notiz-\u00fc.md";
+  expect(nfc.normalize("NFD")).not.toBe(nfc.normalize("NFC"));
+  await backupAliasCase(nfc.normalize("NFC"), (stamp) => `${nfc}.bak.${stamp}`.normalize("NFD"));
+}, 60000);
+
 describe("setup.sh asks before replacing edited context", () => {
   const sh = readFileSync(join(process.cwd(), "setup.sh"), "utf-8");
   const hasGuard = sh.includes("BASH_SOURCE");

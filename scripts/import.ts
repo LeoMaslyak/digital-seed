@@ -51,12 +51,15 @@ function stamp(d = new Date()): string {
 
 /**
  * Copy `dest` to `<dest>.bak.<ts>` without ever replacing an existing file; on a name clash try `-1`, `-2`, ...
- * A name the same import is about to write (`reserved`) counts as a clash, so a later write cannot replace a backup.
+ * A name the same import is about to write (`reserved`, folded) counts as a clash, so a later write cannot replace a backup.
+ * Names are compared folded (Unicode NFC, lower case) because macOS file systems alias names that differ only that way.
  */
+const fold = (p: string): string => p.normalize("NFC").toLowerCase();
+
 function backupFile(dest: string, ts: string, reserved: Set<string>): string {
   for (let n = 0; n <= 100; n++) {
     const bak = n === 0 ? `${dest}.bak.${ts}` : `${dest}.bak.${ts}-${n}`;
-    if (reserved.has(bak)) continue;
+    if (reserved.has(fold(bak))) continue;
     try {
       copyFileSync(dest, bak, constants.COPYFILE_EXCL);
       return bak;
@@ -171,7 +174,7 @@ export async function runImport(archive: string, flags: ImportFlags = {}, deps: 
 
     // 4. Write.
     const ts = stamp();
-    const planned = new Set(toWrite.map((w) => w.dest));
+    const planned = new Set(toWrite.map((w) => fold(w.dest)));
     for (const w of toWrite) {
       if (w.exists) {
         const bak = backupFile(w.dest, ts, planned);
