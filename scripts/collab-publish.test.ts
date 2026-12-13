@@ -226,17 +226,28 @@ test("AUDIT3 collab: consent lists earlier unpushed commits", async () => {
 }, 60000);
 
 test("AUDIT3 collab: an empty push URL is refused even with an empty --confirm-remote", async () => {
-  const { root, env } = repoWithRemote();
+  const { root, env, remote } = repoWithRemote();
   expect(git(root, env, "config", "remote.origin.pushurl", "").exitCode).toBe(0);
+  // newer git treats an empty pushurl as a reset of the list, so the push URL falls back to the fetch URL
+  const pushUrls = git(root, env, "remote", "get-url", "--push", "--all", "origin").stdout;
+  const listed = pushUrls.replace(/\n$/, "");
+  const emptyEntry = listed === "" || listed.split("\n").includes("");
   put(root, "collab/projects/p/new.md", "one\n");
   const localHead = head(root, env);
+  const remoteHead = head(remote, env);
   const staged = git(root, env, "diff", "--cached", "--name-only").stdout;
 
   const r = await runSync(root, ["--confirm-remote="], env);
   expect(r.code).toBe(2);
-  expect(r.stderr).toContain("no usable push URL");
-  expect(r.stdout + r.stderr).toContain("Nothing was committed or pushed.");
+  if (emptyEntry) {
+    expect(r.stderr).toContain("no usable push URL");
+    expect(r.stdout + r.stderr).toContain("Nothing was committed or pushed.");
+  } else {
+    expect(pushUrls).toBe(remote + "\n");
+    expect(r.stderr).toContain("--confirm-remote needs the push URL");
+  }
   expect(head(root, env)).toBe(localHead);
+  expect(head(remote, env)).toBe(remoteHead);
   expect(git(root, env, "diff", "--cached", "--name-only").stdout).toBe(staged);
 }, 60000);
 
@@ -290,17 +301,27 @@ test("AUDIT4 collab: an empty extra push URL is refused", async () => {
   const { root, env, remote } = repoWithRemote();
   expect(git(root, env, "config", "--add", "remote.origin.pushurl", "").exitCode).toBe(0);
   expect(git(root, env, "config", "--add", "remote.origin.pushurl", remote).exitCode).toBe(0);
+  // newer git treats an empty pushurl as a reset of the list, so only the later URL remains
+  const pushUrls = git(root, env, "remote", "get-url", "--push", "--all", "origin").stdout;
+  const emptyEntry = pushUrls.split("\n").slice(0, -1).includes("");
   put(root, "collab/projects/p/new.md", "one\n");
   const localHead = head(root, env);
   const remoteHead = head(remote, env);
   const staged = git(root, env, "diff", "--cached", "--name-only").stdout;
 
   const r = await runSync(root, ["--confirm-remote", remote], env);
-  expect(r.code).toBe(2);
-  expect(r.stderr).toContain("push URLs");
-  expect(head(root, env)).toBe(localHead);
-  expect(head(remote, env)).toBe(remoteHead);
-  expect(git(root, env, "diff", "--cached", "--name-only").stdout).toBe(staged);
+  if (emptyEntry) {
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("push URLs");
+    expect(head(root, env)).toBe(localHead);
+    expect(head(remote, env)).toBe(remoteHead);
+    expect(git(root, env, "diff", "--cached", "--name-only").stdout).toBe(staged);
+  } else {
+    // git itself pushes only to the bare repository, so following git is correct
+    expect(pushUrls).toBe(remote + "\n");
+    expect(r.code).toBe(0);
+    expect(git(remote, env, "ls-tree", "-r", "--name-only", "main").stdout).toContain("collab/projects/p/new.md");
+  }
 }, 60000);
 
 test("AUDIT4 collab: a pull that cannot apply cleanly never reports success", async () => {
